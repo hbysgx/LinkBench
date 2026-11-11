@@ -7,6 +7,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 import type { SerialConfig, BaudRate, DataBits, StopBits, Parity, FlowControl, LineEnding } from "./serial-port";
+import type { TcpMode, TcpConfig } from "./tcp-manager";
+
+export type ConnectionType = "serial" | "ble" | "tcp";
 
 export interface AppConfigData {
   // 串口参数
@@ -16,6 +19,22 @@ export interface AppConfigData {
   parity: Parity;
   flowControl: FlowControl;
   lastDevicePath: string | null;
+
+  // 蓝牙 BLE
+  connectionType: ConnectionType;
+  lastBleDevice: { id: string; name: string } | null;
+  bleServiceUuid: string;
+  bleWriteUuid: string;
+  bleNotifyUuid: string;
+
+  // TCP/IP
+  tcpMode: TcpMode;
+  tcpHost: string;              // client: 远端主机
+  tcpPort: number;              // client: 远端端口
+  tcpBindHost: string;          // server: 监听地址
+  tcpListenPort: number;        // server: 监听端口
+  tcpReconnect: boolean;        // client: 断线自动重连
+  tcpReconnectInterval: number; // client: 重连间隔 ms
 
   // 视图设置
   presetPanelVisible: boolean;
@@ -40,6 +59,18 @@ const DEFAULT_CONFIG: AppConfigData = {
   parity: "none",
   flowControl: "none",
   lastDevicePath: null,
+  connectionType: "serial",
+  lastBleDevice: null,
+  bleServiceUuid: "",
+  bleWriteUuid: "",
+  bleNotifyUuid: "",
+  tcpMode: "client",
+  tcpHost: "127.0.0.1",
+  tcpPort: 8080,
+  tcpBindHost: "0.0.0.0",
+  tcpListenPort: 8888,
+  tcpReconnect: true,
+  tcpReconnectInterval: 3000,
   presetPanelVisible: true,
   sessionPanelVisible: true,
   receiveDisplayMode: "text",
@@ -53,7 +84,11 @@ const DEFAULT_CONFIG: AppConfigData = {
   autoConnect: false,
 };
 
-const CONFIG_DIR = join(homedir(), ".serial_tool");
+/**
+ * 数据目录：默认 ~/.serial_tool；可用 SERIAL_TOOL_DATA_DIR 指向别处
+ * （自动化测试必须指向临时目录，避免把测试会话 / 测试参数写进用户真实数据）
+ */
+const CONFIG_DIR = process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), ".serial_tool");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 
 export class AppConfig {
@@ -113,6 +148,18 @@ export class AppConfig {
     this.data.stopBits = cfg.stopBits;
     this.data.parity = cfg.parity;
     this.data.flowControl = cfg.flowControl;
+  }
+
+  /** 根据当前模式生成 TCP 连接配置 */
+  toTcpConfig(): TcpConfig {
+    const server = this.data.tcpMode === "server";
+    return {
+      mode: this.data.tcpMode,
+      host: server ? this.data.tcpBindHost : this.data.tcpHost,
+      port: server ? this.data.tcpListenPort : this.data.tcpPort,
+      reconnect: this.data.tcpReconnect,
+      reconnectInterval: this.data.tcpReconnectInterval,
+    };
   }
 
   /** 重置为默认值 */

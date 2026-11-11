@@ -13,5 +13,8 @@
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
-  }
+  },
+  // 根配置只检查运行时代码：这里没有 DOM lib，避免 Node 侧误用 document/window。
+  // Playwright 用例里的 page.evaluate 回调需要 DOM 类型，走 tests/tsconfig.json。
+  "include": ["src"]
 }

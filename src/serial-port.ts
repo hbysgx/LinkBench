@@ -46,6 +46,19 @@ export function lineEndingDisplay(le: LineEnding): string {
   switch (le) { case "none": return "无"; case "lf": return "\\n"; case "cr": return "\\r"; case "crlf": return "\\r\\n"; }
 }
 
+/** 编译预设指令/HEX 文本为字节数组（串口与 BLE 共用） */
+export function compilePayload(payload: string, mode: "ascii" | "hex"): number[] | null {
+  if (mode === "ascii") return Array.from(new TextEncoder().encode(payload));
+  const bytes: number[] = [];
+  const tokens = payload.split(/[\s,\n\t]+/).filter(Boolean);
+  for (const tok of tokens) {
+    const b = parseInt(tok, 16);
+    if (isNaN(b) || b < 0 || b > 255) return null;
+    bytes.push(b);
+  }
+  return bytes;
+}
+
 // ---- 是否可用 ----
 
 let serialportModule: any = null;
@@ -174,14 +187,6 @@ export class SerialPortManager extends EventEmitter {
 
   /** 编译预设指令为字节数组 */
   compilePayload(payload: string, mode: "ascii" | "hex"): number[] | null {
-    if (mode === "ascii") return Array.from(new TextEncoder().encode(payload));
-    const bytes: number[] = [];
-    const tokens = payload.split(/[\s,\n\t]+/).filter(Boolean);
-    for (const tok of tokens) {
-      const b = parseInt(tok, 16);
-      if (isNaN(b) || b < 0 || b > 255) return null;
-      bytes.push(b);
-    }
-    return bytes;
+    return compilePayload(payload, mode);
   }
 }

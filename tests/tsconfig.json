@@ -1,0 +1,11 @@
+{
+  // Playwright 用例专用：page.evaluate 的回调在浏览器里执行，需要 DOM 类型。
+  // 根 tsconfig.json 故意不含 DOM lib，避免 src/ 下的 Node 代码误用 document/window。
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["./**/*.ts"]
+}

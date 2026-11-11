@@ -5,6 +5,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Serialport Tool - 串口调试助手</title>
+  <script>
+    /* 首屏前应用主题，避免深色模式下闪白 */
+    (function () {
+      var mode = 'auto';
+      try {
+        var saved = localStorage.getItem('serial_tool_theme');
+        if (saved === 'light' || saved === 'dark' || saved === 'auto') mode = saved;
+      } catch (e) {}
+      var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.documentElement.dataset.themeMode = mode;
+    })();
+  </script>
   <style>
     /* ===== Reset & Base ===== */
     *,
@@ -15,27 +28,146 @@
       padding: 0;
     }
 
+    /* ===== 主题 token =====
+       组件样式一律只引用 var(--xxx)，禁止再写死颜色字面量。
+       浅色为默认（:root），深色由 html[data-theme="dark"] 覆盖。
+       color-scheme 让原生 select / checkbox / 滚动条一起跟随主题。 */
     :root {
-      --bg: #f7f7f8;
+      color-scheme: light;
+
+      /* 中性层 */
+      --bg: #f6f7f9;
       --bg2: #ffffff;
-      --bg3: #f2f2f3;
-      --surface: #ececf1;
-      --surface2: #f9fafb;
-      --border: #e5e5e5;
-      --text: #202123;
-      --text2: #353740;
-      --text3: #8e8ea0;
-      --accent: #10a37f;
-      --accent-soft: #e6f4ef;
-      --accent-border: #b7e1d3;
-      --green: #10a37f;
-      --red: #d92d20;
-      --orange: #b45309;
-      --blue: #2563eb;
-      --purple: #7c3aed;
+      --bg3: #f0f2f5;
+      --surface: #e9edf3;
+      --surface2: #f7f8fa;
+      --border: #dce1e9;
+      --text: #1b1f28;
+      --text2: #333946;
+      --text3: #565e6c;
+
+      /* 交互主色 —— 只用于可点击/选中/焦点，不承担状态语义 */
+      --accent: #3b5db5;
+      --accent-hover: #33509d;
+      --accent-soft: #e7ecf8;
+      --accent-border: #6b81c2;
+      --accent-ring: rgba(59, 93, 181, 0.14);
+      --on-accent: #ffffff;
+
+      /* 状态色 —— 六类互斥 */
+      --green: #2a734e;
+      --red: #bf342b;
+      --red-hover: #a52c24;
+      --orange: #96601a;
+      --blue: #1c60c0;
+      --purple: #6a45b5;
+      --on-danger: #ffffff;
+      --danger-ring: rgba(191, 52, 43, .14);
+      --success-soft: #e9f4ed;
+      --success-border: #c3e2ce;
+      --danger-soft: #fdf1f0;
+      --danger-border: #f3d6d3;
+      --warn-soft: #fff7ed;
+      --warn-border: #f3d8b8;
+      --live-halo: rgba(42, 115, 78, .22);
+
+      /* 组件专用 */
+      --active-row: #f2f5fc;
+      --dot-idle: #838a99;
+      --btn-dot: #dbe7ff;
+      --btn-dot-danger: #ffd9d5;
+      --scrollbar-thumb: #d3d9e3;
+      --scrollbar-hover: #bcc3d0;
+      --guide-line: #c3cbd8;
+      --mark-bg: #f7e3a8;
+      --mark-fg: #6a4a10;
+      --hover-row: #f7f8fa;
+      --hover-mask: rgba(0, 0, 0, 0.06);
+      --code-bg: rgba(23, 32, 52, 0.05);
+      --overlay: rgba(23, 32, 52, 0.28);
+      --shadow-rgb: 23, 32, 52;
+      --toast-bg: #1b1f28;
+      --on-toast: #ffffff;
+
+      /* 传输层标签 */
+      --chip-serial-bg: #e8f0fe;
+      --chip-serial-fg: #2f4a7a;
+      --chip-serial-border: #d3e3fd;
+      --chip-ble-bg: #eef2ff;
+      --chip-ble-fg: #5741a8;
+      --chip-ble-border: #e0e7ff;
+      --chip-tcp-bg: #e8f4f5;
+      --chip-tcp-fg: #0d6a72;
+      --chip-tcp-border: #c5e2e5;
+
       --radius: 6px;
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --mono: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    }
+
+    /* ===== 深色主题：VS Code Dark 风格冷灰 + 亮靛蓝 ===== */
+    html[data-theme="dark"] {
+      color-scheme: dark;
+
+      --bg: #14171f;
+      --bg2: #1b1f29;
+      --bg3: #222734;
+      --surface: #272d3b;
+      --surface2: #181c25;
+      --border: #3a4354;
+      --text: #e7eaf1;
+      --text2: #c3cad8;
+      --text3: #98a3b6;
+
+      --accent: #7ea6ff;
+      --accent-hover: #a0beff;
+      --accent-soft: #26314c;
+      --accent-border: #5b7fd0;
+      --accent-ring: rgba(126, 166, 255, 0.22);
+      --on-accent: #101623;
+
+      --green: #63d29b;
+      --red: #f4796f;
+      --red-hover: #ff9b92;
+      --orange: #e6ae63;
+      --blue: #79adff;
+      --purple: #c39cf5;
+      --on-danger: #1b1010;
+      --danger-ring: rgba(244, 121, 111, .20);
+      --success-soft: #162c23;
+      --success-border: #2c5b45;
+      --danger-soft: #2e1c1c;
+      --danger-border: #5c3330;
+      --warn-soft: #2e2618;
+      --warn-border: #5c4a2a;
+      --live-halo: rgba(99, 210, 155, .24);
+
+      --active-row: #202a40;
+      --dot-idle: #6b7688;
+      --btn-dot: #101623;
+      --btn-dot-danger: #1b1010;
+      --scrollbar-thumb: #3b4455;
+      --scrollbar-hover: #59657a;
+      --guide-line: #394254;
+      --mark-bg: #6b5313;
+      --mark-fg: #ffe9a8;
+      --hover-row: #242b38;
+      --hover-mask: rgba(255, 255, 255, 0.09);
+      --code-bg: rgba(126, 166, 255, 0.10);
+      --overlay: rgba(0, 0, 0, 0.62);
+      --shadow-rgb: 0, 0, 0;
+      --toast-bg: #2c3444;
+      --on-toast: #f0f3f9;
+
+      --chip-serial-bg: #1c2c4a;
+      --chip-serial-fg: #a8c8ff;
+      --chip-serial-border: #2c4670;
+      --chip-ble-bg: #2a2347;
+      --chip-ble-fg: #c9b3ff;
+      --chip-ble-border: #443873;
+      --chip-tcp-bg: #153437;
+      --chip-tcp-fg: #7dd4d8;
+      --chip-tcp-border: #26585c;
     }
 
     body {
@@ -46,6 +178,10 @@
       width: 100vw;
       overflow: hidden;
       display: flex;
+    }
+
+    body, #app, #center-panel, #session-sidebar, #preset-sidebar {
+      transition: background-color .2s ease, color .2s ease;
     }
 
     button {
@@ -73,14 +209,14 @@
     }
 
     ::-webkit-scrollbar-thumb {
-      background: #d9d9e3;
+      background: var(--scrollbar-thumb);
       border-radius: 999px;
       border: 2px solid transparent;
       background-clip: content-box;
     }
 
     ::-webkit-scrollbar-thumb:hover {
-      background: #c5c5d2;
+      background: var(--scrollbar-hover);
       border: 2px solid transparent;
       background-clip: content-box;
     }
@@ -103,6 +239,91 @@
       overflow: hidden;
       background: var(--bg2);
     }
+
+    /* ===== Tab 内容区：主列 + 预设面板并排，预设随当前 tab 的会话切换 ===== */
+    #tab-body {
+      display: flex;
+      flex-direction: row;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    #tab-main {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* ===== 多会话标签条 ===== */
+    .tab-bar {
+      display: flex;
+      align-items: stretch;
+      flex-shrink: 0;
+      gap: 2px;
+      padding: 4px 6px 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      background: var(--bg3);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 180px;
+      padding: 5px 6px 5px 10px;
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: 6px 6px 0 0;
+      background: var(--bg2);
+      color: var(--text2);
+      font-size: 12px;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    .tab-item:hover { background: var(--surface2); }
+    .tab-item.active {
+      background: var(--bg2);
+      color: var(--text);
+      border-color: var(--accent-border);
+      box-shadow: inset 0 2px 0 var(--accent);
+    }
+    .tab-icon { font-size: 12px; flex-shrink: 0; display: inline-flex; align-items: center; }
+    .tab-icon .ico { width: 13px; height: 13px; }
+
+    /* ---- 传输层矢量图标 ---- */
+    .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .ico { width: 14px; height: 14px; display: block; color: inherit; }
+    .tab-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      flex-shrink: 0;
+    }
+    .tab-close {
+      flex-shrink: 0;
+      padding: 2px 3px;
+      border: none;
+      border-radius: 3px;
+      background: none;
+      color: var(--text3);
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .tab-close:hover { background: var(--hover-mask); color: var(--text); }
 
     /* ===== Pane Header ===== */
     .pane-header {
@@ -143,8 +364,13 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 26px;
+      gap: 4px;
+      /* 纯图标按钮仍是 26px 方块；带文字的按钮（如「🔍 搜索」）按内容撑开且不折行 */
+      min-width: 26px;
+      width: auto;
       height: 26px;
+      padding: 0 5px;
+      white-space: nowrap;
       border-radius: 6px;
       color: var(--text3);
       font-size: 13px;
@@ -174,9 +400,11 @@
       overflow-y: auto;
       padding: 6px 4px;
       min-height: 0;
+      outline: none;
     }
 
     .tree-row {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 6px;
@@ -200,9 +428,40 @@
       outline: 1px solid var(--accent-border);
     }
 
+    /* VS Code 风格键盘焦点：与选中态分离，Tab 进入树后 ↑↓ 移动 */
+    .tree-row.focused {
+      outline: 2px dotted var(--accent);
+      outline-offset: -2px;
+    }
+    .tree-row.selected.focused {
+      outline: 2px dashed var(--accent);
+    }
+
+    /* 缩进参考线 */
+    .tree-guide-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--guide-line);
+      opacity: 1;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .tree-row > .tree-twisty,
+    .tree-row > .tree-icon,
+    .tree-row > .tree-name,
+    .tree-row > .tree-kind,
+    .tree-row > .tree-badge,
+    .tree-row > input {
+      position: relative;
+      z-index: 1;
+    }
+
     .tree-row.active {
-      background: #f1f8f5;
+      background: var(--active-row);
       color: var(--text);
+      box-shadow: inset 3px 0 0 var(--accent);
     }
 
     .tree-row.selected.active {
@@ -212,11 +471,19 @@
     }
 
     .tree-row.active .tree-icon {
-      color: var(--accent);
+      color: var(--text2) !important;
+    }
+
+    /* 已打开但未激活的标签页 */
+    .tree-row.tab-open:not(.selected):not(.active) {
+      box-shadow: inset 2px 0 0 var(--accent-border);
     }
 
     .tree-row .tree-icon {
       width: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       text-align: center;
       font-size: 12px;
       color: var(--text3);
@@ -231,8 +498,44 @@
 
     .tree-row .tree-badge {
       font-size: 10px;
-      color: var(--accent);
+      color: var(--text3);
       flex-shrink: 0;
+    }
+
+    /* 会话树：传输层类型图标与标签 */
+    .tree-row .tree-icon.tree-transport {
+      font-size: 13px;
+    }
+    .tree-row .tree-icon.tree-transport .ico {
+      width: 15px;
+      height: 15px;
+    }
+
+    .tree-row .tree-kind {
+      flex-shrink: 0;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: .4px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      cursor: help;
+    }
+
+    .tree-row .tree-kind.serial { background: var(--chip-serial-bg); color: var(--chip-serial-fg); border-color: var(--chip-serial-border); }
+    .tree-row .tree-kind.ble    { background: var(--chip-ble-bg); color: var(--chip-ble-fg); border-color: var(--chip-ble-border); }
+    .tree-row .tree-kind.tcp    { background: var(--chip-tcp-bg); color: var(--chip-tcp-fg); border-color: var(--chip-tcp-border); }
+
+    /* 已连接：绿色圆形标记 */
+    .tree-row .tree-badge.tree-live {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 2px var(--live-halo);
     }
 
     .tree-row input {
@@ -244,12 +547,69 @@
       font-size: 12px;
       width: 100%;
       outline: none;
-      box-shadow: 0 0 0 3px rgba(16, 163, 127, 0.12);
+      box-shadow: 0 0 0 3px var(--accent-ring);
     }
 
     .tree-row.drag-over {
       outline: 2px dashed var(--accent);
       outline-offset: -2px;
+      background: var(--accent-soft);
+    }
+
+    /* 拖放插入位置指示线（before / after / inside） */
+    .tree-row.drop-before::before,
+    .tree-row.drop-after::after {
+      content: '';
+      position: absolute;
+      left: 2px;
+      right: 2px;
+      height: 2px;
+      background: var(--accent);
+      border-radius: 2px;
+      z-index: 3;
+    }
+    .tree-row.drop-before::before { top: -1px; }
+    .tree-row.drop-after::after { bottom: -1px; }
+
+    /* 搜索过滤 */
+    .tree-search {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tree-search[hidden] { display: none; }
+    .tree-search input {
+      flex: 1;
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-size: 12px;
+      outline: none;
+    }
+    .tree-search .tree-search-count {
+      font-size: 10px;
+      color: var(--text3);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tree-name mark {
+      background: var(--mark-bg);
+      color: var(--mark-fg);
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+    .tree-filter-empty {
+      padding: 18px 10px;
+      text-align: center;
+      color: var(--text3);
+      font-size: 12px;
     }
 
     .empty-tree {
@@ -305,7 +665,7 @@
     .conn-select:focus {
       border-color: var(--accent);
       outline: none;
-      box-shadow: 0 0 0 3px rgba(16, 163, 127, 0.12);
+      box-shadow: 0 0 0 3px var(--accent-ring);
     }
 
     .btn {
@@ -322,25 +682,25 @@
 
     .btn-primary {
       background: var(--accent);
-      color: #ffffff;
+      color: var(--on-accent);
     }
 
     .btn-primary:hover {
-      background: #0e8f70;
+      background: var(--accent-hover);
     }
 
     .btn-primary:disabled {
-      opacity: 0.45;
+      opacity: 0.72;
       cursor: default;
     }
 
     .btn-danger {
       background: var(--red);
-      color: #ffffff;
+      color: var(--on-danger);
     }
 
     .btn-danger:hover {
-      background: #b42318;
+      background: var(--red-hover);
     }
 
     .status-dot {
@@ -356,7 +716,12 @@
     }
 
     .status-dot.gray {
-      background: #c5c5d2;
+      background: var(--dot-idle);
+    }
+
+    #ble-scan-status .status-dot.green {
+      background: var(--accent);
+      border-radius: 2px;
     }
 
     .status-text {
@@ -366,9 +731,9 @@
     }
 
     .error-bar {
-      background: #fef3f2;
+      background: var(--danger-soft);
       color: var(--red);
-      border-top: 1px solid #fee4e2;
+      border-top: 1px solid var(--danger-border);
       font-size: 11px;
       padding: 5px 14px;
       display: none;
@@ -445,8 +810,8 @@
 
     .preset-cmd:hover {
       border-color: var(--accent-border);
-      background: #fbfefd;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      background: var(--hover-row);
+      box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.04);
     }
 
     .preset-cmd .cmd-icon {
@@ -534,7 +899,7 @@
     }
 
     .log-dir.tx {
-      color: var(--accent);
+      color: var(--purple);
     }
 
     .log-ascii {
@@ -649,6 +1014,12 @@
       background: var(--bg2);
     }
 
+    #empty-state .ico {
+      width: 44px;
+      height: 44px;
+      opacity: 0.5;
+    }
+
     /* File Editor */
     #file-editor {
       display: flex;
@@ -675,7 +1046,7 @@
     .modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.28);
+      background: var(--overlay);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -689,8 +1060,36 @@
       padding: 24px;
       min-width: 420px;
       max-width: 520px;
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
+      box-shadow: 0 18px 50px rgba(var(--shadow-rgb), 0.18);
     }
+
+    /* BLE 服务 / 特征诊断列表 */
+    .ble-svc-title {
+      margin: 12px 0 4px;
+      font-size: 11px;
+      color: var(--text3);
+      font-family: ui-monospace, Menlo, monospace;
+    }
+    .ble-char-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      margin-bottom: 4px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg3);
+      font-size: 11px;
+    }
+    .ble-char-row.is-write { border-color: var(--accent); }
+    .ble-char-row.is-notify { border-color: var(--green); }
+    .ble-char-uuid {
+      font-family: ui-monospace, Menlo, monospace;
+      color: var(--text2);
+      word-break: break-all;
+    }
+    .ble-char-props { color: var(--text3); font-size: 10px; }
+    .btn-sm { padding: 2px 8px; font-size: 11px; }
 
     .modal h3 {
       font-size: 16px;
@@ -726,7 +1125,7 @@
     .modal select:focus {
       border-color: var(--accent);
       outline: none;
-      box-shadow: 0 0 0 3px rgba(16, 163, 127, 0.12);
+      box-shadow: 0 0 0 3px var(--accent-ring);
     }
 
     .modal textarea {
@@ -748,6 +1147,70 @@
       margin-top: 16px;
     }
 
+    /* ===== 统一对话框：替代浏览器原生 alert / confirm / prompt =====
+       复用 .modal-overlay / .modal 的配色与圆角，保持界面风格一致 */
+    .dialog-overlay {
+      z-index: 300;
+    }
+
+    .dialog {
+      min-width: 360px;
+      max-width: 440px;
+      padding: 20px 22px;
+    }
+
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .dialog-icon {
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      font-size: 15px;
+    }
+
+    .dialog.danger .dialog-icon {
+      background: var(--danger-soft);
+    }
+
+    .dialog h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .dialog-message {
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--text2);
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .dialog .dialog-input {
+      margin-top: 12px;
+    }
+
+    .dialog .dialog-input.dialog-invalid {
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px var(--danger-ring);
+      outline: 2px dashed var(--red);
+      outline-offset: 1px;
+    }
+
+    .dialog .btn-row {
+      margin-top: 18px;
+    }
+
     /* Context Menu */
     .ctx-menu {
       position: fixed;
@@ -757,16 +1220,28 @@
       border-radius: 8px;
       padding: 5px 0;
       min-width: 150px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+      box-shadow: 0 12px 32px rgba(var(--shadow-rgb), 0.14);
     }
 
     .ctx-item {
-      display: block;
+      display: flex;
+      align-items: center;
+      gap: 8px;
       width: 100%;
       text-align: left;
       padding: 7px 14px;
       font-size: 12px;
       color: var(--text);
+    }
+
+    .ctx-item:hover { background: var(--surface2); }
+    .ctx-item:disabled { opacity: .4; cursor: default; }
+    .ctx-item:disabled:hover { background: transparent; }
+    .ctx-item .ctx-hotkey {
+      margin-left: auto;
+      font-size: 10px;
+      color: var(--text3);
+      white-space: nowrap;
     }
 
     .ctx-item:hover {
@@ -806,70 +1281,166 @@
 
     .segmented button.active {
       background: var(--accent);
-      color: #ffffff;
+      color: var(--on-accent);
     }
 
     /* Toast notification */
     .toast {
       position: fixed;
-      bottom: 20px;
+      top: 16px;
       left: 50%;
-      transform: translateX(-50%);
-      background: var(--text);
-      color: #ffffff;
-      border: 1px solid rgba(0, 0, 0, 0.08);
+      transform: translate(-50%, -12px);
+      background: var(--toast-bg);
+      color: var(--on-toast);
+      border: 1px solid rgba(var(--shadow-rgb), 0.08);
       padding: 9px 20px;
       border-radius: 999px;
       font-size: 13px;
       z-index: 300;
       opacity: 0;
-      transition: opacity 0.3s;
+      transition: opacity 0.3s, transform 0.3s;
       pointer-events: none;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+      box-shadow: 0 12px 28px rgba(var(--shadow-rgb), 0.18);
     }
 
     .toast.show {
       opacity: 1;
+      transform: translate(-50%, 0);
     }
 
     .toast.warn {
-      background: #fff7ed;
-      border-color: #fed7aa;
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
       color: var(--orange);
     }
 
     .toast.error {
-      background: #fef3f2;
-      border-color: #fee4e2;
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
       color: var(--red);
+      border-radius: 10px;
     }
 
     .toast.success {
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
-      color: #0f766e;
+      background: var(--success-soft);
+      border-color: var(--success-border);
+      color: var(--green);
     }
+
+    /* 常驻提示：系统无法自动打开目录时，保留路径并支持一键复制 */
+    .toast.toast-sticky {
+      padding: 12px 14px;
+      border-radius: 12px;
+      min-width: 320px;
+      max-width: min(560px, calc(100vw - 32px));
+      text-align: left;
+      line-height: 1.5;
+      pointer-events: auto;
+    }
+    .toast.toast-sticky:not(.show) { display: none; }
+    .toast-sticky-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .toast-sticky-head > span { flex: 1; white-space: pre-wrap; word-break: break-word; }
+    .toast-close {
+      flex: none;
+      width: 24px;
+      height: 24px;
+      line-height: 22px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+      background: transparent;
+      color: inherit;
+      opacity: 1;
+      font-size: 12px;
+    }
+    .toast-close:hover { opacity: 1; background: var(--hover-mask); }
+    .toast-sticky-path {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .toast-path-text {
+      flex: 1;
+      min-width: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      word-break: break-all;
+      user-select: all;
+      background: var(--code-bg);
+      padding: 5px 8px;
+      border-radius: 6px;
+    }
+    .toast-copy {
+      flex: none;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .toast-copy:hover { filter: brightness(0.96); }
   </style>
 </head>
 
 <body>
+  <!-- 图标库：传输层矢量图标。24×24 描边风格，颜色继承 currentColor，
+       深浅主题都跟随文字色，不会像 emoji 那样在深色底上发黑看不清。 -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="ico-serial" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 21.5V17" />
+      <path d="M8.6 8V2.9" />
+      <path d="M15.4 8V2.9" />
+      <path d="M18.4 8v6.2a3.4 3.4 0 0 1-3.4 3.4H9a3.4 3.4 0 0 1-3.4-3.4V8z" />
+    </symbol>
+    <symbol id="ico-ble" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.6 7 17.4 14 12 19.2V4.8l5.4 5.2-10.8 7" />
+    </symbol>
+    <symbol id="ico-tcp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.6" />
+      <path d="M3.4 12h17.2" />
+      <path d="M12 3.4c2.5 2.4 3.8 5.4 3.8 8.6s-1.3 6.2-3.8 8.6c-2.5-2.4-3.8-5.4-3.8-8.6S9.5 5.8 12 3.4z" />
+    </symbol>
+    <symbol id="ico-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13.6 2.8H7A2.2 2.2 0 0 0 4.8 5v14A2.2 2.2 0 0 0 7 21.2h10a2.2 2.2 0 0 0 2.2-2.2V8.4z" />
+      <path d="M13.6 2.8v5.6h5.6" />
+      <path d="M8.8 13h6.4M8.8 16.6h4.2" />
+    </symbol>
+  </svg>
   <div id="app">
     <!-- Left: Session Sidebar -->
     <div id="session-sidebar">
       <div class="pane-header">
-        <span class="title">📁 会话管理</span>
+        <span class="title">📁 会话</span>
         <span class="spacer"></span>
-        <button class="btn-icon" title="刷新会话树" onclick="refreshSessionTree()">↻</button>
+        <button class="btn-icon" title="筛选会话 (⌘F)" onclick="toggleTreeSearch()">🔍</button>
+        <button class="btn-icon" title="全部折叠 / 展开 (⌘⇧E)" onclick="toggleExpandAll()">⇕</button>
         <button class="btn-icon" title="新建目录" onclick="newFolder()">📂</button>
         <button class="btn-icon" title="新建会话" onclick="newSession()">＋</button>
         <button class="btn-icon" title="隐藏面板 (⌘⇧S)" onclick="toggleSessionSidebar()">◀</button>
       </div>
-      <div id="session-tree"></div>
+      <div id="tree-search" class="tree-search" hidden>
+        <input id="tree-search-input" type="text" placeholder="按名称筛选…" autocomplete="off" spellcheck="false">
+        <span id="tree-search-count" class="tree-search-count"></span>
+        <button class="btn-icon" title="关闭筛选 (Esc)" onclick="closeTreeSearch()">✕</button>
+      </div>
+      <div id="session-tree" tabindex="0" role="tree" aria-label="会话树"></div>
       <div class="pane-footer">
         <span id="session-status" style="font-size:11px;color:var(--text3)">未加载会话</span>
         <span class="spacer"></span>
-        <button class="btn-icon" style="font-size:16px" title="打开存储目录"
-          onclick="rpc('open_config_dir').then(r=>toast(r.path,'')).catch(console.error)">📂</button>
+        <button class="btn-icon" title="刷新会话树" onclick="refreshSessionTree()">↻</button>
+        <button class="btn-icon" style="font-size:16px" title="打开存储目录" onclick="openStorageDir()">📂</button>
+        <button class="btn-icon" id="theme-toggle" title="切换主题" aria-label="切换主题" onclick="cycleTheme()">◐</button>
       </div>
     </div>
     <div id="session-resizer" class="resize-handle" title="拖拽调整会话管理宽度"></div>
@@ -880,59 +1451,103 @@
 
     <!-- Center: Serial config + Receive/Send/File editor -->
     <div id="center-panel">
+      <!-- 多会话标签条：作为 #center-panel 的首个子节点 -->
+      <div id="tab-bar" class="tab-bar"></div>
+      <!-- Tab 内容区：主工作列 + 预设面板并排；预设与当前会话绑定，随 tab 切换 -->
+      <div id="tab-body" style="display:none">
+      <div id="tab-main">
       <!-- Connection Bar: initially hidden until session loaded -->
       <div id="connection-bar" style="display:none">
         <div class="conn-row">
-          <span class="conn-label">设备</span>
-          <select id="device-select" class="conn-select" style="min-width:180px">
-            <option value="">— 正在扫描串口 —</option>
-          </select>
-          <button class="btn-icon" onclick="refreshDevices()" title="刷新设备">🔄</button>
+          <div class="segmented" id="transport-toggle">
+            <button class="active" data-transport="serial">串口</button>
+            <button data-transport="ble">蓝牙 BLE</button>
+            <button data-transport="tcp">TCP/IP</button>
+          </div>
           <span style="width:8px"></span>
-          <span class="conn-label">波特率</span>
-          <select id="baudrate-select" class="conn-select">
-            <option value="1200">1200</option>
-            <option value="2400">2400</option>
-            <option value="4800">4800</option>
-            <option value="9600">9600</option>
-            <option value="19200">19200</option>
-            <option value="38400">38400</option>
-            <option value="57600">57600</option>
-            <option value="115200" selected>115200</option>
-            <option value="230400">230400</option>
-            <option value="460800">460800</option>
-            <option value="921600">921600</option>
-          </select>
-          <span class="conn-label">数据位</span>
-          <select id="databits-select" class="conn-select">
-            <option value="5">5</option>
-            <option value="6">6</option>
-            <option value="7">7</option>
-            <option value="8" selected>8</option>
-          </select>
-          <span class="conn-label">校验</span>
-          <select id="parity-select" class="conn-select">
-            <option value="none" selected>None</option>
-            <option value="even">Even</option>
-            <option value="odd">Odd</option>
-          </select>
-          <span class="conn-label">停止</span>
-          <select id="stopbits-select" class="conn-select">
-            <option value="1" selected>1</option>
-            <option value="2">2</option>
-          </select>
-          <span class="conn-label">流控</span>
-          <select id="flowctrl-select" class="conn-select">
-            <option value="none" selected>None</option>
-            <option value="rtscts">RTS/CTS</option>
-            <option value="xonxoff">XON/XOFF</option>
-          </select>
+          <span id="serial-params" style="display:contents">
+            <span class="conn-label">设备</span>
+            <select id="device-select" class="conn-select" style="min-width:180px">
+              <option value="">— 正在扫描串口 —</option>
+            </select>
+            <button class="btn-icon" onclick="refreshDevices()" title="刷新设备">🔄</button>
+            <span style="width:8px"></span>
+            <span class="conn-label">波特率</span>
+            <select id="baudrate-select" class="conn-select">
+              <option value="1200">1200</option>
+              <option value="2400">2400</option>
+              <option value="4800">4800</option>
+              <option value="9600">9600</option>
+              <option value="19200">19200</option>
+              <option value="38400">38400</option>
+              <option value="57600">57600</option>
+              <option value="115200" selected>115200</option>
+              <option value="230400">230400</option>
+              <option value="460800">460800</option>
+              <option value="921600">921600</option>
+            </select>
+            <span class="conn-label">数据位</span>
+            <select id="databits-select" class="conn-select">
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8" selected>8</option>
+            </select>
+            <span class="conn-label">校验</span>
+            <select id="parity-select" class="conn-select">
+              <option value="none" selected>None</option>
+              <option value="even">Even</option>
+              <option value="odd">Odd</option>
+            </select>
+            <span class="conn-label">停止</span>
+            <select id="stopbits-select" class="conn-select">
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+            </select>
+            <span class="conn-label">流控</span>
+            <select id="flowctrl-select" class="conn-select">
+              <option value="none" selected>None</option>
+              <option value="rtscts">RTS/CTS</option>
+              <option value="xonxoff">XON/XOFF</option>
+            </select>
+          </span>
+          <span id="ble-params" style="display:none;align-items:center;gap:6px">
+            <select id="ble-device-select" class="conn-select" style="min-width:200px;max-width:240px">
+              <option value="">— 点击搜索发现 BLE 设备 —</option>
+            </select>
+            <button class="btn-icon" id="ble-scan-btn" onclick="toggleBleScan()" title="搜索蓝牙设备">🔍 搜索</button>
+            <button class="btn-icon" id="ble-uuid-btn" onclick="toggleBleUuidRow()" title="服务 UUID 设置 (默认 Nordic UART)">⚙</button>
+            <button class="btn-icon" id="ble-info-btn" onclick="showBleInfo()" title="查看设备实际的服务 / 特征与当前收发通道">特征</button>
+            <span id="ble-scan-status" class="status-text" style="font-size:11px"></span>
+          </span>
+          <span id="tcp-params" style="display:none;align-items:center;gap:6px">
+            <span class="conn-label">模式</span>
+            <select id="tcp-mode-select" class="conn-select">
+              <option value="client">TCP 客户端</option>
+              <option value="server">TCP 服务端</option>
+            </select>
+            <span class="conn-label" id="tcp-host-label">主机</span>
+            <input id="tcp-host" class="conn-select" style="width:150px;font-family:var(--mono)" placeholder="127.0.0.1" spellcheck="false">
+            <span class="conn-label">端口</span>
+            <input id="tcp-port" class="conn-select" style="width:82px;font-family:var(--mono)" type="number" min="1" max="65535" placeholder="8080">
+            <label class="checkbox-row" id="tcp-reconnect-row"><input type="checkbox" id="tcp-reconnect" checked> 自动重连</label>
+            <span id="tcp-status" class="status-text" style="font-size:11px"></span>
+          </span>
+        </div>
+        <div class="conn-row" id="ble-uuid-row" style="display:none">
+          <span class="conn-label">Service</span>
+          <input id="ble-service-uuid" class="conn-select" style="width:260px;max-width:260px;font-family:ui-monospace,Menlo,monospace" placeholder="6e400001-b5a3-f393-e0e9-e50e24dcca9e" spellcheck="false">
+          <span class="conn-label">Write</span>
+          <input id="ble-write-uuid" class="conn-select" style="width:260px;max-width:260px;font-family:ui-monospace,Menlo,monospace" placeholder="6e400002-b5a3-f393-e0e9-e50e24dcca9e" spellcheck="false">
+          <span class="conn-label">Notify</span>
+          <input id="ble-notify-uuid" class="conn-select" style="width:260px;max-width:260px;font-family:ui-monospace,Menlo,monospace" placeholder="6e400003-b5a3-f393-e0e9-e50e24dcca9e" spellcheck="false">
+          <span style="font-size:11px;color:var(--text3)">默认 Nordic UART Service，留空使用默认值</span>
         </div>
         <div class="conn-row">
-          <label class="checkbox-row"><input type="checkbox" id="auto-connect"> 自动打开串口</label>
+          <label class="checkbox-row"><input type="checkbox" id="auto-connect"> <span id="auto-connect-label">自动打开串口</span></label>
           <span class="spacer"></span>
           <button id="connect-btn" class="btn btn-primary" onclick="toggleConnect()" disabled>
-            <span class="status-dot" style="background:#a6e3a1"></span> 连接
+            <span class="status-dot" style="background:var(--btn-dot)"></span> 连接
           </button>
           <span id="conn-status" class="status-text">
             <span class="status-dot gray"></span> 未连接
@@ -944,13 +1559,13 @@
 
       <!-- Empty State: shown by default until session loaded -->
       <div id="empty-state" class="empty-state">
-        <div style="font-size:48px">🔌</div>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-serial" /></svg>
         <div style="font-size:16px;font-weight:600">未选择会话</div>
-        <div style="font-size:13px">从左侧选择一个会话开始，或新建一个</div>
+        <div style="font-size:13px">点击左侧会话打开一个标签页，或新建一个</div>
         <div style="display:flex;gap:8px;margin-top:8px">
           <button class="btn btn-primary" onclick="newSession()">＋ 新建会话</button>
           <button class="btn" style="border:1px solid var(--border)" onclick="refreshSessionTree(true)">▶
-            加载首个会话</button>
+            打开首个会话</button>
         </div>
       </div>
 
@@ -966,7 +1581,7 @@
           <span class="spacer"></span>
           <span id="log-count" style="font-size:11px;color:var(--text3)">0 条</span>
           <button class="btn-icon" onclick="clearLogs()" title="清空接收区">🗑</button>
-          <button class="btn-icon" onclick="exportLogs()" title="导出日志">💾</button>
+          <button class="btn-icon" onclick="exportLogs()" title="导出日志 (JSON)">💾</button>
         </div>
         <div id="receive-log"></div>
         <div class="pane-footer">
@@ -1012,25 +1627,28 @@
           <span style="font-size:11px;color:var(--text3)">自动保存已开启</span>
         </div>
       </div>
-    </div>
+      </div>
 
-    <!-- Preset hidden bar -->
-    <div id="preset-hidden-bar" class="hidden-bar right-edge" style="display:none" onclick="togglePresetSidebar()"
-      title="显示预设面板 (⌘⇧P)">预设</div>
-    <div id="preset-resizer" class="resize-handle" style="display:none" title="拖拽调整预设指令宽度"></div>
+      <!-- Preset hidden bar：预设面板折叠态竖条，随 tab 一起显示/隐藏 -->
+      <div id="preset-hidden-bar" class="hidden-bar right-edge" style="display:none" onclick="togglePresetSidebar()"
+        title="显示预设面板 (⌘⇧P)">预设</div>
+      <div id="preset-resizer" class="resize-handle" style="display:none" title="拖拽调整预设指令宽度"></div>
 
-    <!-- Right: Preset Panel -->
-    <div id="preset-panel" style="display:none">
+      <!-- Right: Preset Panel：位于 tab 内部，预设与当前会话绑定，随 tab 切换 -->
+      <div id="preset-panel" style="display:none">
       <div class="pane-header">
         <span class="title">📋 预设指令</span>
         <span class="spacer"></span>
         <button class="btn-icon" title="新建分组" onclick="addGroup()">📂</button>
+        <button class="btn-icon" title="批量导入预设 (JSON)" onclick="showPresetImport()">📥</button>
         <button class="btn-icon" title="隐藏面板 (⌘⇧P)" onclick="togglePresetSidebar()">▶</button>
       </div>
       <div id="preset-list"></div>
       <div style="padding:4px; border-top:1px solid var(--border)">
         <button style="width:100%; padding:4px; font-size:12px; color:var(--text2); border-radius:4px"
           onclick="addCommand()">＋ 新增预设</button>
+      </div>
+      </div>
       </div>
     </div>
   </div>
@@ -1048,11 +1666,272 @@
     let toastTimer;
     function toast(msg, type) {
       const el = document.getElementById('toast');
+      clearTimeout(toastTimer);
+      el.replaceChildren();
+      if (type === 'error') {
+        // 错误提示不自动消失，只能通过右上角 ✕ 手动关闭
+        el.className = 'toast toast-sticky error';
+        const head = document.createElement('div');
+        head.className = 'toast-sticky-head';
+        const text = document.createElement('span');
+        text.textContent = msg;
+        head.appendChild(text);
+        const close = document.createElement('button');
+        close.className = 'toast-close';
+        close.type = 'button';
+        close.title = '关闭错误提示';
+        close.setAttribute('aria-label', '关闭错误提示');
+        close.textContent = '✕';
+        close.addEventListener('click', () => {
+          el.classList.remove('show');
+          el.className = 'toast';
+          el.replaceChildren();
+        });
+        head.appendChild(close);
+        el.appendChild(head);
+        el.classList.add('show');
+        return;
+      }
       el.textContent = msg;
       el.className = 'toast ' + (type || '');
       el.classList.add('show');
-      clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    /**
+     * 常驻提示：不会自动消失，展示路径并提供一键复制 / 手动关闭。
+     * 用于「系统无法自动打开目录」这类需要用户手动介入的场景。
+     * path 为空时只显示消息（没有可复制的路径）。
+     */
+    function showStickyNotice(message, path) {
+      const el = document.getElementById('toast');
+      clearTimeout(toastTimer);
+      el.className = 'toast toast-sticky warn';
+      el.replaceChildren();
+
+      const head = document.createElement('div');
+      head.className = 'toast-sticky-head';
+      const text = document.createElement('span');
+      text.textContent = message;
+      head.appendChild(text);
+      const close = document.createElement('button');
+      close.className = 'toast-close';
+      close.type = 'button';
+      close.title = '关闭提示';
+      close.setAttribute('aria-label', '关闭提示');
+      close.textContent = '✕';
+      close.addEventListener('click', () => {
+        el.classList.remove('show');
+        el.className = 'toast';
+        el.replaceChildren();
+      });
+      head.appendChild(close);
+      el.appendChild(head);
+
+      if (path) {
+        const row = document.createElement('div');
+        row.className = 'toast-sticky-path';
+        const code = document.createElement('code');
+        code.className = 'toast-path-text';
+        code.textContent = path;
+        code.title = path;
+        row.appendChild(code);
+        const copy = document.createElement('button');
+        copy.className = 'toast-copy';
+        copy.id = 'toast-copy-path';
+        copy.type = 'button';
+        copy.textContent = '复制路径';
+        copy.addEventListener('click', async () => {
+          const ok = await copyTextToClipboard(path);
+          copy.textContent = ok ? '已复制 ✓' : '复制失败，请手动选中';
+          setTimeout(() => { if (copy.isConnected) copy.textContent = '复制路径'; }, 2000);
+        });
+        row.appendChild(copy);
+        el.appendChild(row);
+      }
+      el.classList.add('show');
+    }
+
+    async function copyTextToClipboard(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch (e) { /* 权限不足时回退到 execCommand */ }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;opacity:0;left:-9999px;top:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch (e) { return false; }
+    }
+
+    /** 尝试让操作系统打开配置目录；打不开时常驻显示路径供复制。 */
+    function openStorageDir() {
+      rpc('open_config_dir').then(r => {
+        if (r && r.opened) {
+          toast('已打开存储目录', 'success');
+          return;
+        }
+        const reason = r && r.reason ? `（${r.reason}）` : '';
+        showStickyNotice(
+          `当前环境无法自动打开目录${reason}，请手动前往：`,
+          (r && r.path) || ''
+        );
+      }).catch(err => {
+        showStickyNotice('获取存储目录失败：' + err.message, '');
+      });
+    }
+
+    // ============================================================
+    // 统一对话框（替代浏览器原生弹窗；项目禁止直接使用系统弹窗）
+    //   showConfirm(options) -> Promise<boolean>
+    //   showPrompt(options)  -> Promise<string|null>
+    //   showAlert(options)   -> Promise<true>
+    // options: { title, message, icon, danger, input, value, placeholder,
+    //            confirmText, cancelText, hideCancel, maxLength }
+    // 复用 .modal-overlay / .modal 与 .btn 系列样式，保持界面风格一致
+    // ============================================================
+    let openDialogEl = null;
+
+    function closeDialog(result) {
+      const overlay = openDialogEl;
+      if (!overlay) return;
+      openDialogEl = null;
+      const resolve = overlay.__dialogResolve;
+      const prevFocus = overlay.__dialogPrevFocus;
+      if (overlay.__dialogKeyHandler) document.removeEventListener('keydown', overlay.__dialogKeyHandler, true);
+      overlay.remove();
+      if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+      if (resolve) resolve(result);
+    }
+
+    function openDialog(options) {
+      const o = options || {};
+      if (openDialogEl) closeDialog(o.input ? null : false); // 同一时刻只保留一个对话框
+
+      return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay dialog-overlay';
+        overlay.id = 'app-dialog';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-labelledby', 'dialog-title');
+        overlay.__dialogResolve = resolve;
+        overlay.__dialogPrevFocus = document.activeElement;
+
+        const box = document.createElement('div');
+        box.className = 'modal dialog' + (o.danger ? ' danger' : '');
+        overlay.appendChild(box);
+
+        const head = document.createElement('div');
+        head.className = 'dialog-head';
+        const icon = document.createElement('span');
+        icon.className = 'dialog-icon';
+        icon.textContent = o.icon || (o.danger ? '⚠️' : '💬');
+        const title = document.createElement('h3');
+        title.id = 'dialog-title';
+        title.textContent = o.title || '提示';
+        head.appendChild(icon); head.appendChild(title);
+        box.appendChild(head);
+
+        const message = document.createElement('p');
+        message.className = 'dialog-message';
+        message.id = 'dialog-message';
+        message.textContent = o.message || '';
+        box.appendChild(message);
+
+        let input = null;
+        if (o.input) {
+          input = document.createElement('input');
+          input.type = 'text';
+          input.id = 'dialog-input';
+          input.className = 'dialog-input';
+          input.placeholder = o.placeholder || '';
+          input.value = o.value || '';
+          if (o.maxLength) input.maxLength = o.maxLength;
+          box.appendChild(input);
+        }
+
+        const row = document.createElement('div');
+        row.className = 'btn-row';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.className = 'btn';
+        cancelBtn.id = 'dialog-cancel';
+        cancelBtn.textContent = o.cancelText || '取消';
+        const okBtn = document.createElement('button');
+        okBtn.className = 'btn ' + (o.danger ? 'btn-danger' : 'btn-primary');
+        okBtn.id = 'dialog-confirm';
+        okBtn.textContent = o.confirmText || '确定';
+        if (!o.hideCancel) row.appendChild(cancelBtn);
+        row.appendChild(okBtn);
+        box.appendChild(row);
+
+        const cancelled = () => o.input ? null : false;
+        const submit = () => {
+          if (input) {
+            const value = input.value.trim();
+            if (!value) {
+              input.classList.add('dialog-invalid');
+              input.focus();
+              return;
+            }
+            closeDialog(value);
+          } else {
+            closeDialog(true);
+          }
+        };
+
+        cancelBtn.onclick = () => closeDialog(cancelled());
+        okBtn.onclick = submit;
+        overlay.onclick = (ev) => { if (ev.target === overlay) closeDialog(cancelled()); };
+        if (input) {
+          input.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); submit(); }
+          });
+          input.addEventListener('input', () => input.classList.remove('dialog-invalid'));
+        }
+
+        const keyHandler = (ev) => {
+          if (ev.key === 'Escape') {
+            ev.preventDefault(); ev.stopPropagation();
+            closeDialog(cancelled());
+          } else if (ev.key === 'Enter' && ev.target !== input && !ev.isComposing) {
+            ev.preventDefault(); ev.stopPropagation();
+            submit();
+          }
+        };
+        overlay.__dialogKeyHandler = keyHandler;
+        document.addEventListener('keydown', keyHandler, true);
+
+        openDialogEl = overlay;
+        document.body.appendChild(overlay);
+        requestAnimationFrame(() => {
+          const target = input || okBtn;
+          target.focus();
+          if (input) input.select();
+        });
+      });
+    }
+
+    /** 确认框：取消返回 false */
+    function showConfirm(options) {
+      return openDialog(Object.assign({ icon: '❓', confirmText: '确定' }, options));
+    }
+
+    /** 输入框：取消返回 null，空值不允许提交 */
+    function showPrompt(options) {
+      return openDialog(Object.assign({ icon: '✏️', input: true, confirmText: '确定' }, options));
+    }
+
+    /** 提示框：仅一个「知道了」按钮 */
+    function showAlert(options) {
+      return openDialog(Object.assign({ icon: 'ℹ️', hideCancel: true, confirmText: '知道了' }, options));
     }
 
     // ============================================================
@@ -1088,10 +1967,13 @@
     }
 
     function rpc(method, params) {
+      // 所有请求自动带上当前活动标签页 id（后端按 tabId 定位会话与连接）
+      const p = Object.assign({}, params || {});
+      if (!p.tabId && state.activeTabId) p.tabId = state.activeTabId;
       return new Promise((resolve, reject) => {
         const id = ++msgId;
         pending[id] = { resolve, reject };
-        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id, method, params }));
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id, method, params: p }));
         else reject(new Error('WebSocket not connected'));
         setTimeout(() => { if (pending[id]) { delete pending[id]; reject(new Error('Timeout')); } }, 10000);
       });
@@ -1105,10 +1987,227 @@
       activeSessionId: null, activeFilePath: null,
       serialOpen: false, serialDevice: null, serialError: null,
       serialPortStatus: { available: false, reason: '' },
+      transport: 'serial',
+      bleStatus: { available: false, reason: '', state: '' },
+      bleDevices: [], bleScanning: false, bleScanTimer: null,
+      tcpStatus: { mode: 'client', host: '', port: 0, listening: false, connected: false, clientCount: 0, reconnecting: false, reconnectAttempts: 0 },
+      tabs: [], activeTabId: null,
     };
     let selectedNodeId = null, selectedGroupId = null;
     const PANEL_MIN_WIDTH = 100;
     const CENTER_MIN_WIDTH = 360;
+
+    // ============================================================
+    // Multi-session Tabs
+    //   state.xxx 始终是「当前活动 tab 的投影」：切 tab 时把投影存回旧
+    //   tab、把新 tab 覆盖回 state，再 applyState() 全量重绘。这样现有
+    //   applyConfig / updateConnectionUI / renderLogs / renderPresets /
+    //   updateWorkspaceVisibility 及内联 onclick 全部无需改动。
+    // ============================================================
+    const TAB_FIELDS = ['config', 'presets', 'logEntries', 'activeSessionId', 'activeFilePath',
+                        'serialOpen', 'serialDevice', 'serialError', 'transport', 'tcpStatus'];
+    // initial_state 下发的全局会话模板，作为新建 tab 的默认值
+    let defaultTabTemplate = { config: {}, presets: [] };
+    // 面板宽度 / 显隐属于全局 UI 偏好，切 tab 时不应回退
+    const GLOBAL_CONFIG_KEYS = ['sessionPanelWidth', 'presetPanelWidth', 'sessionPanelVisible', 'presetPanelVisible'];
+
+    function freshTabFields() {
+      return {
+        config: JSON.parse(JSON.stringify(defaultTabTemplate.config || {})),
+        presets: JSON.parse(JSON.stringify(defaultTabTemplate.presets || [])),
+        logEntries: [],
+        activeSessionId: null, activeFilePath: null,
+        serialOpen: false, serialDevice: null, serialError: null,
+        transport: 'serial',
+        tcpStatus: { mode: 'client', host: '', port: 0, listening: false, connected: false, clientCount: 0, reconnecting: false, reconnectAttempts: 0 },
+      };
+    }
+
+    function activeTab() { return state.tabs.find(t => t.tabId === state.activeTabId) || null; }
+    function getTab(tabId) { return state.tabs.find(t => t.tabId === tabId) || null; }
+    /** 会话级广播路由：无 tabId 或 tab 不存在则丢弃，绝不写入投影 state */
+    function routeTab(msg) { return msg.tabId ? getTab(msg.tabId) : null; }
+    function isActiveTab(tabId) { return !!tabId && tabId === state.activeTabId; }
+
+    /** 把某个 tab 的会话级字段覆盖回投影 state（含全局 UI 偏好回填） */
+    function projectTabToState(tab) {
+      for (const f of TAB_FIELDS) state[f] = tab[f];
+      if (state.config) {
+        for (const k of GLOBAL_CONFIG_KEYS) {
+          if (defaultTabTemplate.config[k] !== undefined) state.config[k] = defaultTabTemplate.config[k];
+        }
+      }
+    }
+
+    /** 切走前把投影 state 与最新 DOM 值存回活动 tab */
+    function saveActiveTabDom() {
+      const tab = activeTab();
+      if (!tab) return;
+      for (const f of TAB_FIELDS) tab[f] = state[f];
+      const si = document.getElementById('send-input');
+      const rl = document.getElementById('receive-log');
+      if (si) {
+        tab.sendInputValue = si.value;
+        tab.config = Object.assign({}, tab.config || {}, { sendInputText: si.value });
+      }
+      if (rl) tab.logScrollTop = rl.scrollTop;
+      // 全局 UI 偏好同步回模板，避免切 tab 后面板宽度/显隐回退
+      if (state.config) {
+        for (const k of GLOBAL_CONFIG_KEYS) {
+          if (state.config[k] !== undefined) defaultTabTemplate.config[k] = state.config[k];
+        }
+      }
+    }
+
+    /** 切换活动 tab：不发 load_session、不发 disconnect，仅换数据并重绘 */
+    function activateTab(tabId) {
+      if (state.activeTabId !== tabId) saveActiveTabDom();
+      const tab = getTab(tabId);
+      if (!tab) return;
+      state.activeTabId = tabId;
+      projectTabToState(tab);
+      document.getElementById('receive-log').innerHTML = '';
+      applyState();
+      ensureSavedBleOption();   // 切 tab 后把该会话上次用的蓝牙设备补回下拉框
+      renderTabBar();
+      rpc('set_active_tab', { tabId }).catch(console.error);
+      const si = document.getElementById('send-input');
+      const rl = document.getElementById('receive-log');
+      if (si && tab.sendInputValue !== undefined) si.value = tab.sendInputValue;
+      if (rl && tab.logScrollTop !== undefined) rl.scrollTop = tab.logScrollTop;
+    }
+
+    function mergeTabResult(tab, res) {
+      if (!res) return;
+      for (const f of TAB_FIELDS) if (res[f] !== undefined) tab[f] = res[f];
+      if (res.session && res.session.id) tab.activeSessionId = res.session.id;
+      if (res.name) tab.name = res.name;
+      if (res.config && res.config.sendInputText !== undefined) tab.sendInputValue = res.config.sendInputText;
+    }
+
+    /** 点击会话：已打开则直接切过去，否则先建占位 tab 再向后端取数据 */
+    async function openTab(node) {
+      if (!node || node.kind !== 'session') return;
+      // 节点 id 由 filePath 哈希派生，重命名/移动后会变化；用 sessionId 兜底找回已打开的 tab
+      const existing = getTab(node.id) ||
+        (node.sessionId ? state.tabs.find(t => t.activeSessionId === node.sessionId) : null);
+      if (existing) { activateTab(existing.tabId); return; }
+      const connType = node.connectionType === 'ble' || node.connectionType === 'tcp' ? node.connectionType : 'serial';
+      const tab = Object.assign({
+        tabId: node.id, nodeId: node.id,
+        name: node.name || '会话',
+        connectionType: connType, tcpMode: node.tcpMode || 'client',
+        sendInputValue: '', logScrollTop: 0,
+      }, freshTabFields());
+      tab.activeSessionId = node.sessionId || null;
+      tab.transport = connType;
+      state.tabs.push(tab);
+      activateTab(node.id);
+      // 后端 autoConnect 可能在响应前就广播带 tabId 的 serial_opened，占位 tab 必须先存在
+      try {
+        const res = await rpc('open_tab', { tabId: node.id, nodeId: node.id });
+        const t = getTab(node.id);
+        if (!t) return;
+        mergeTabResult(t, res);
+        if (state.activeTabId === node.id) activateTab(node.id);  // 回填合并后的数据
+        else renderTabBar();
+      } catch (e) {
+        toast('打开标签页失败: ' + e.message, 'error');
+      }
+    }
+
+    function openTabById(nodeId) {
+      const node = findNode(nodeId);
+      if (node) openTab(node);
+      else toast('会话不存在', 'error');
+    }
+
+    /** 本地移除 tab 并按需切换（closeTab 与 tab_closed 共用，幂等） */
+    function removeTabLocal(tabId) {
+      const idx = state.tabs.findIndex(t => t.tabId === tabId);
+      if (idx < 0) return;
+      const wasActive = tabId === state.activeTabId;
+      state.tabs.splice(idx, 1);
+      if (wasActive) {
+        const next = state.tabs[Math.min(idx, state.tabs.length - 1)];
+        if (next) activateTab(next.tabId);
+        else resetToEmptyState();
+      } else {
+        renderTabBar();
+      }
+    }
+
+    function resetToEmptyState() {
+      state.activeTabId = null;
+      Object.assign(state, freshTabFields());
+      document.getElementById('receive-log').innerHTML = '';
+      applyState();
+      renderTabBar();
+    }
+
+    async function closeTab(tabId) {
+      const tab = getTab(tabId);
+      if (!tab) return;
+      const connected = tab.serialOpen === true ||
+        !!(tab.tcpStatus && (tab.tcpStatus.listening || tab.tcpStatus.connected));
+      if (connected) {
+        const ok = await showConfirm({
+          title: '关闭会话',
+          message: '该会话仍处于连接状态，关闭标签页会断开连接。是否继续？',
+          confirmText: '关闭', danger: true, icon: '⚠️',
+        });
+        if (!ok) return;
+      }
+      try {
+        await rpc('close_tab', { tabId });
+      } catch (e) {
+        toast(e.message, 'error');
+        return;
+      }
+      removeTabLocal(tabId);
+    }
+
+    /** 纯 DOM API 构建，会话名用 textContent，防 XSS */
+    function renderTabBar() {
+      const bar = document.getElementById('tab-bar');
+      if (!bar) return;
+      bar.replaceChildren();
+      for (const tab of state.tabs) {
+        const item = document.createElement('div');
+        item.className = 'tab-item' + (tab.tabId === state.activeTabId ? ' active' : '');
+        item.dataset.tabId = tab.tabId;
+        item.title = tab.name || '会话';
+
+        const icon = document.createElement('span');
+        icon.className = 'tab-icon';
+        const ct = tab.config && tab.config.connectionType;
+        icon.appendChild(iconUse(ct === 'ble' ? 'ble' : ct === 'tcp' ? 'tcp' : 'serial'));
+        item.appendChild(icon);
+
+        const name = document.createElement('span');
+        name.className = 'tab-name';
+        name.textContent = tab.name || '会话';
+        item.appendChild(name);
+
+        if (tab.serialOpen) {
+          const dot = document.createElement('span');
+          dot.className = 'tab-dot';
+          dot.title = '已连接';
+          item.appendChild(dot);
+        }
+
+        const close = document.createElement('button');
+        close.className = 'tab-close';
+        close.type = 'button';
+        close.textContent = '✕';
+        close.title = '关闭标签页';
+        close.setAttribute('aria-label', '关闭标签页 ' + (tab.name || ''));
+        close.dataset.tabId = tab.tabId;
+        item.appendChild(close);
+
+        bar.appendChild(item);
+      }
+    }
 
     function clampPanelWidth(width) {
       const max = Math.max(PANEL_MIN_WIDTH, window.innerWidth - CENTER_MIN_WIDTH);
@@ -1122,51 +2221,161 @@
     function handleEvent(msg) {
       switch (msg.type) {
         case 'initial_state':
-          state.config = msg.config || {}; state.presets = msg.presets || [];
-          state.tree = msg.tree || []; state.logEntries = msg.logEntries || [];
-          state.activeSessionId = msg.activeSessionId; state.activeFilePath = msg.activeFilePath;
-          state.serialOpen = msg.serialOpen; state.serialDevice = msg.serialDevice; state.serialError = msg.serialError;
+          // 全局事件：只取 tree / 设备状态；会话级字段存入默认模板，不覆盖投影 state
+          state.tree = msg.tree || [];
           state.serialPortStatus = msg.serialPortStatus || { available: false, reason: '' };
+          state.bleStatus = msg.bleStatus || state.bleStatus;
+          defaultTabTemplate = { config: msg.config || {}, presets: msg.presets || [] };
           applyState();
-          // 启动时自动加载首个会话
-          if (!state.activeSessionId && state.tree.length > 0) {
+          // 启动时自动把首个会话打开为一个标签页
+          if (state.tabs.length === 0 && state.tree.length > 0) {
             const first = findFirstSession(state.tree);
             if (first) loadSession(first.id);
           }
-          // 标记测试就绪
           window.__test_ready = true;
           break;
-        case 'log_entry':
-          state.logEntries.push(msg.entry);
-          if (state.logEntries.length > 5000) state.logEntries = state.logEntries.slice(-5000);
-          if (document.getElementById('receive-area').style.display !== 'none') renderLogs();
+        case 'log_entry': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.logEntries.push(msg.entry);
+          if (tab.logEntries.length > 5000) tab.logEntries = tab.logEntries.slice(-5000);
+          if (isActiveTab(msg.tabId)) {
+            state.logEntries = tab.logEntries;
+            if (document.getElementById('receive-area').style.display !== 'none') renderLogs();
+          }
           break;
-        case 'logs_cleared': state.logEntries = []; renderLogs(); break;
-        case 'config_updated': state.config = msg.config; applyConfig(); break;
-        case 'presets_updated': state.presets = msg.groups; renderPresets(); break;
-        case 'tree_updated': state.tree = msg.tree; clearEditingState(); renderTree(); break;
-        case 'session_loaded':
-          state.config = msg.config; state.presets = msg.presets;
-          state.logEntries = msg.logEntries || [];
-          state.activeSessionId = msg.activeSessionId; state.activeFilePath = msg.activeFilePath;
-          state.serialOpen = msg.serialOpen || false; state.serialDevice = msg.serialDevice || null; state.serialError = msg.serialError || null;
-          document.getElementById('receive-log').innerHTML = '';
-          if (msg.tree) state.tree = msg.tree;
-          if (editingNodeId) {
-            applyConfig(); renderPresets(); renderLogs(); updateConnectionUI(); updateWorkspaceVisibility();
+        }
+        case 'logs_cleared': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.logEntries = [];
+          if (isActiveTab(msg.tabId)) { state.logEntries = tab.logEntries; renderLogs(); }
+          break;
+        }
+        case 'config_updated': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.config = msg.config;
+          if (isActiveTab(msg.tabId)) {
+            state.config = tab.config;
+            applyConfig(); syncActiveTransport(); renderTabBar();
+          }
+          break;
+        }
+        case 'presets_updated': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.presets = msg.groups;
+          if (isActiveTab(msg.tabId)) { state.presets = tab.presets; renderPresets(); }
+          break;
+        }
+        case 'tree_updated':
+          // 全局事件：树本身共享；activeSessionId/activeFilePath 只同步到活动 tab
+          state.tree = msg.tree;
+          if (msg.activeSessionId !== undefined || msg.activeFilePath !== undefined) {
+            const tab = activeTab();
+            if (tab) {
+              if (msg.activeSessionId !== undefined) tab.activeSessionId = msg.activeSessionId;
+              if (msg.activeFilePath !== undefined) tab.activeFilePath = msg.activeFilePath;
+              state.activeSessionId = tab.activeSessionId;
+              state.activeFilePath = tab.activeFilePath;
+            }
+          }
+          if (editingNodeId || insertingType) {
+            // 正在内联新建 / 重命名：延迟重绘，避免打断输入（VS Code 行为）
+            treeView.pendingRender = true;
           } else {
             clearEditingState();
-            applyState();
+            renderTree();
           }
-          if (msg.autoOpenError) toast('自动打开串口失败: ' + msg.autoOpenError, 'error');
+          // 重命名后同步标签页显示名
+          for (const t of state.tabs) {
+            const n = findNode(t.tabId) || (t.activeSessionId ? findNodeBySid(t.activeSessionId) : null);
+            if (n && n.name) t.name = n.name;
+          }
+          renderTabBar();
+          updateWorkspaceVisibility();
           break;
-        case 'serial_opened': state.serialOpen = true; state.serialDevice = msg.device; state.serialError = null; updateConnectionUI(); break;
-        case 'serial_closed': state.serialOpen = false; state.serialDevice = null; updateConnectionUI(); break;
-        case 'serial_error': state.serialError = msg.message; updateConnectionUI(); break;
+        case 'session_loaded': {
+          // 兼容分支：按 tabId 合并进 tab model；前端不再主动触发
+          const tab = routeTab(msg);
+          if (!tab) break;
+          mergeTabResult(tab, msg);
+          if (msg.tree) state.tree = msg.tree;
+          if (isActiveTab(msg.tabId)) {
+            projectTabToState(tab);
+            document.getElementById('receive-log').innerHTML = '';
+            if (editingNodeId) {
+              applyConfig(); renderPresets(); renderLogs(); updateConnectionUI(); updateWorkspaceVisibility();
+            } else {
+              clearEditingState();
+              applyState();
+            }
+            renderTabBar();
+          }
+          if (msg.autoOpenError) toast(msg.autoOpenError, 'error');
+          break;
+        }
+        case 'serial_opened': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.serialOpen = true; tab.serialDevice = msg.device; tab.serialError = null;
+          if (isActiveTab(msg.tabId)) {
+            state.serialOpen = tab.serialOpen; state.serialDevice = tab.serialDevice; state.serialError = tab.serialError;
+            updateConnectionUI(); safeRenderTree(); renderTabBar();
+          }
+          break;
+        }
+        case 'serial_closed': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.serialOpen = false; tab.serialDevice = null;
+          if (isActiveTab(msg.tabId)) {
+            state.serialOpen = tab.serialOpen; state.serialDevice = tab.serialDevice;
+            updateConnectionUI(); safeRenderTree(); renderTabBar();
+          }
+          break;
+        }
+        case 'serial_error': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.serialError = msg.message;
+          if (isActiveTab(msg.tabId)) { state.serialError = tab.serialError; updateConnectionUI(); }
+          break;
+        }
+        case 'ble_device': upsertBleDevice(msg.device); break;
+        case 'ble_scan_stopped': state.bleScanning = false; if (msg.devices) state.bleDevices = msg.devices; setBleScanUI(); renderBleDevices(); break;
+        case 'tcp_status': {
+          const tab = routeTab(msg);
+          if (!tab) break;
+          tab.tcpStatus = msg.status || tab.tcpStatus;
+          if (isActiveTab(msg.tabId)) { state.tcpStatus = tab.tcpStatus; updateConnectionUI(); renderTabBar(); }
+          break;
+        }
+        case 'tab_closed':
+          removeTabLocal(msg.tabId);
+          break;
       }
     }
 
     function applyState() { applyConfig(); renderTree(); renderPresets(); renderLogs(); updateConnectionUI(); updateWorkspaceVisibility(); }
+
+    /** 把当前会话的传输层类型同步到树节点，保证图标随页签切换即时更新 */
+    function syncActiveTransport() {
+      const c = state.config || {};
+      const t = c.connectionType === 'ble' || c.connectionType === 'tcp' ? c.connectionType : 'serial';
+      const mode = c.tcpMode === 'server' ? 'server' : 'client';
+      const visit = (nodes) => {
+        for (const n of nodes || []) {
+          if (n.kind === 'session' && n.sessionId === state.activeSessionId) {
+            n.connectionType = t; n.tcpMode = mode;
+          }
+          if (n.children && n.children.length) visit(n.children);
+        }
+      };
+      visit(state.tree);
+      safeRenderTree();
+    }
 
     function applyConfig() {
       const c = state.config;
@@ -1175,6 +2384,15 @@
       if (c.stopBits !== undefined) document.getElementById('stopbits-select').value = c.stopBits;
       if (c.parity) document.getElementById('parity-select').value = c.parity;
       if (c.flowControl) document.getElementById('flowctrl-select').value = c.flowControl;
+      // 传输层 + BLE / TCP 设置
+      state.transport = c.connectionType === 'ble' || c.connectionType === 'tcp' ? c.connectionType : 'serial';
+      updateTransportUI();
+      document.getElementById('ble-service-uuid').value = c.bleServiceUuid || '';
+      document.getElementById('ble-write-uuid').value = c.bleWriteUuid || '';
+      document.getElementById('ble-notify-uuid').value = c.bleNotifyUuid || '';
+      // 会话里存着「上次使用的蓝牙设备」，切换会话时要把名称回填到下拉框，
+      // 否则没重新扫描前连接栏是空白的，看起来像设备选择被清掉了
+      renderBleDevices();
       document.getElementById('auto-connect').checked = c.autoConnect || false;
       document.getElementById('send-crlf').checked = c.sendAppendCRLF !== false;
       document.getElementById('local-echo').checked = c.localEcho !== false;
@@ -1198,31 +2416,52 @@
       const status = document.getElementById('conn-status');
       const devSpan = document.getElementById('conn-device');
       const errBar = document.getElementById('error-bar');
-      const devSel = document.getElementById('device-select');
+      const devSel = state.transport === 'ble' ? document.getElementById('ble-device-select') : document.getElementById('device-select');
+      const isTcpServer = state.transport === 'tcp' && state.tcpStatus && state.tcpStatus.mode === 'server';
 
       if (state.serialOpen) {
-        btn.innerHTML = '<span class="status-dot" style="background:#f38ba8"></span> 断开';
+        btn.innerHTML = '<span class="status-dot" style="background:var(--btn-dot-danger)"></span> 断开';
         btn.className = 'btn btn-danger';
-        status.innerHTML = '<span class="status-dot green"></span> 已连接';
+        status.innerHTML = isTcpServer ? '<span class="status-dot green"></span> 监听中' : '<span class="status-dot green"></span> 已连接';
         devSpan.textContent = state.serialDevice ? '· ' + (state.serialDevice.name || state.serialDevice.path || '') : '';
         errBar.style.display = 'none';
         btn.disabled = false;
       } else {
-        btn.innerHTML = '<span class="status-dot" style="background:#a6e3a1"></span> 连接';
+        btn.innerHTML = '<span class="status-dot" style="background:var(--btn-dot)"></span> 连接';
         btn.className = 'btn btn-primary';
         status.innerHTML = '<span class="status-dot gray"></span> 未连接';
         devSpan.textContent = '';
-        btn.disabled = !devSel.value;
+        if (state.transport === 'tcp') {
+          const host = document.getElementById('tcp-host').value.trim();
+          const port = parseInt(document.getElementById('tcp-port').value, 10);
+          btn.disabled = !host || !(port >= 1 && port <= 65535);
+        } else {
+          btn.disabled = !devSel.value;
+        }
         if (state.serialError) {
           errBar.style.display = 'flex';
-          errBar.innerHTML = '⚠ ' + state.serialError;
+          errBar.innerHTML = '⚠ ' + escHtml(state.serialError);
         } else {
           errBar.style.display = 'none';
         }
       }
+
+      // TCP 状态提示：监听中 / 客户端数 / 自动重连进度
+      const tcpSt = document.getElementById('tcp-status');
+      if (state.transport !== 'tcp') {
+        tcpSt.textContent = '';
+      } else if (state.tcpStatus && state.tcpStatus.reconnecting) {
+        tcpSt.innerHTML = `<span style="color:var(--orange)">⟳ 重连中 (第 ${state.tcpStatus.reconnectAttempts || 1} 次)</span>`;
+      } else if (state.serialOpen && isTcpServer) {
+        tcpSt.innerHTML = `<span class="status-dot green"></span> 监听中 · ${state.tcpStatus.clientCount || 0} 个客户端`;
+      } else if (state.serialOpen) {
+        tcpSt.innerHTML = '<span class="status-dot green"></span> 已连接';
+      } else {
+        tcpSt.textContent = '未连接';
+      }
     }
 
-    /** 控制中间工作区和右侧预设栏的可见性 */
+    /** 控制中间工作区和右侧预设栏的可见性（预设面板在 tab 内部，随会话切换） */
     function updateWorkspaceVisibility() {
       const preset = document.getElementById('preset-panel');
       const presetHidden = document.getElementById('preset-hidden-bar');
@@ -1232,16 +2471,12 @@
       const send = document.getElementById('send-area');
       const fileEditor = document.getElementById('file-editor');
       const connection = document.getElementById('connection-bar');
+      const tabBody = document.getElementById('tab-body');
+      const hidePreset = () => { preset.style.display = 'none'; presetHidden.style.display = 'none'; presetResizer.style.display = 'none'; };
 
-      if (state.activeFilePath) {
-        // 文件编辑模式
-        connection.style.display = 'none';
-        preset.style.display = 'none'; presetHidden.style.display = 'none'; presetResizer.style.display = 'none';
-        empty.style.display = 'none';
-        receive.style.display = 'none'; send.style.display = 'none';
-        fileEditor.style.display = 'flex';
-      } else if (state.activeSessionId) {
-        // 会话模式
+      if (state.activeSessionId || activeTab()) {
+        // 会话模式：tab 内容区 + 连接栏 + 日志 + 发送区 + 预设面板（绑定当前会话）
+        tabBody.style.display = 'flex';
         connection.style.display = 'block';
         const pv = state.config.presetPanelVisible !== false;
         preset.style.display = pv ? 'flex' : 'none';
@@ -1250,10 +2485,19 @@
         empty.style.display = 'none';
         receive.style.display = 'flex'; send.style.display = 'flex';
         fileEditor.style.display = 'none';
-      } else {
-        // 无会话: 只显示空状态
+      } else if (state.activeFilePath) {
+        // 文件编辑模式：预设面板与文件无关，不显示
+        tabBody.style.display = 'flex';
         connection.style.display = 'none';
-        preset.style.display = 'none'; presetHidden.style.display = 'none'; presetResizer.style.display = 'none';
+        hidePreset();
+        empty.style.display = 'none';
+        receive.style.display = 'none'; send.style.display = 'none';
+        fileEditor.style.display = 'flex';
+      } else {
+        // 没有任何标签页：只显示空状态
+        tabBody.style.display = 'flex';
+        connection.style.display = 'none';
+        hidePreset();
         empty.style.display = 'flex';
         receive.style.display = 'none'; send.style.display = 'none';
         fileEditor.style.display = 'none';
@@ -1261,128 +2505,302 @@
     }
 
     // ============================================================
-    // Tree
+    // Session Tree — VS Code Explorer 风格交互
     // ============================================================
-    // ============================================================
-    // Session Tree (VS Code 风格内联编辑)
-    // ============================================================
-    let editingNodeId = null;     // 正在重命名的节点 ID
-    let insertingType = null;     // 'session' | 'folder' — 正在新建
-    let insertParentId = null;    // 新建时的父节点 ID (null=根)
-    let treeClickTimer = null;
+    // 后端每次 buildTree() 都会重新生成节点 id，因此选中 / 焦点 / 展开 /
+    // 剪贴板一律以稳定的 filePath 作为标识，避免树刷新后状态丢失。
+    let editingNodeId = null;      // 兼容旧逻辑：正在重命名的节点 id
+    let editingPath = null;        // 正在重命名的节点路径
+    let insertingType = null;      // 'session' | 'folder'
+    let insertParentPath = null;   // 新建时的父目录路径（null = 根）
     let renameGuardUntil = 0;
 
-    function beginRename(nodeId) {
-      clearTimeout(treeClickTimer);
-      selectedNodeId = nodeId;
-      editingNodeId = nodeId;
-      renameGuardUntil = Date.now() + 800;
+    const treeView = {
+      selected: new Set(),          // 多选：filePath 集合
+      focusPath: null,              // 键盘焦点行
+      anchorPath: null,             // Shift 连选锚点
+      expanded: new Map(),          // filePath -> bool，覆盖后端的 expanded
+      filter: '',                   // 搜索关键字
+      clipboard: null,              // { paths: string[], cut: boolean }
+      undoLabel: null,
+      flat: [],                     // 当前可见行（DOM 顺序），用于键盘导航
+      dropHint: null,               // { path, position: 'before'|'after'|'inside' }
+      pendingRender: false,         // 编辑期间收到树更新，结束后补一次重绘
+    };
+
+    // ---- 基础工具 ----
+    function findNodeByPath(path, nodes) {
+      const list = nodes || state.tree || [];
+      for (const n of list) {
+        if (n.filePath === path) return n;
+        const r = findNodeByPath(path, n.children || []);
+        if (r) return r;
+      }
+      return null;
+    }
+    function findNode(id) {
+      function _find(nodes) { for (const n of nodes) { if (n.id === id) return n; const r = _find(n.children || []); if (r) return r; } return null; }
+      return _find(state.tree || []);
+    }
+    /** sessionId 不随重命名/移动变化，用于找回已打开的 tab 对应的树节点 */
+    function findNodeBySid(sid) {
+      function _find(nodes) { for (const n of nodes) { if (n.kind === 'session' && n.sessionId === sid) return n; const r = _find(n.children || []); if (r) return r; } return null; }
+      return _find(state.tree || []);
+    }
+    function findFirstSession(nodes) {
+      for (const n of nodes) { if (n.kind === 'session') return n; const r = findFirstSession(n.children || []); if (r) return r; }
+      return null;
+    }
+    function collectPaths(nodes, out) {
+      for (const n of nodes || []) { out.add(n.filePath); collectPaths(n.children, out); }
+      return out;
+    }
+    function rowElement(path) {
+      const rows = document.querySelectorAll('#session-tree .tree-row[data-path]');
+      for (const el of rows) if (el.dataset.path === path) return el;
+      return null;
+    }
+    function isExpanded(node) {
+      if (treeView.filter) return true;   // 过滤时自动展开命中路径
+      return treeView.expanded.has(node.filePath) ? treeView.expanded.get(node.filePath) : node.expanded;
+    }
+    function setExpanded(node, value) {
+      treeView.expanded.set(node.filePath, value);
+      node.expanded = value;
+    }
+    function primaryPath() {
+      if (treeView.focusPath) return treeView.focusPath;
+      return treeView.selected.size === 1 ? [...treeView.selected][0] : null;
+    }
+    function selectedPaths() { return [...treeView.selected]; }
+    function pathToId(path) { const n = findNodeByPath(path); return n ? n.id : null; }
+    function pathsToIds(paths) { return paths.map(pathToId).filter(Boolean); }
+    function focusRow(path, scroll) {
+      treeView.focusPath = path;
+      renderTree();
+      if (scroll !== false) {
+        const el = rowElement(path);
+        if (el) el.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    function allFolderPaths(nodes, out) {
+      for (const n of nodes || []) {
+        if (n.kind === 'folder') { out.push(n); allFolderPaths(n.children, out); }
+      }
+      return out;
+    }
+    function setAllExpanded(value) {
+      for (const n of allFolderPaths(state.tree, [])) setExpanded(n, value);
+      renderTree();
+    }
+    function toggleExpandAll() {
+      const folders = allFolderPaths(state.tree, []);
+      const allOpen = folders.length > 0 && folders.every((n) => isExpanded(n));
+      setAllExpanded(!allOpen);
+      toast(allOpen ? '已折叠全部目录' : '已展开全部目录', '');
+    }
+    function setSubtreeExpanded(node, value) {
+      const walk = (n) => { if (n.kind === 'folder') { setExpanded(n, value); for (const c of n.children || []) walk(c); } };
+      walk(node);
       renderTree();
     }
 
-    function renderTree() {
-      const container = document.getElementById('session-tree');
-      container.innerHTML = '';
-      if (!state.tree || state.tree.length === 0) {
-        container.innerHTML = '<div class="empty-tree"><div style="font-size:28px">📭</div><div>还没有会话</div><div>点 ＋ 创建第一个会话</div></div>';
-        // 如果正在根下新建，即使树为空也显示输入行
-        if (insertingType && insertParentId === null) {
-          container.innerHTML = '';
-          container.appendChild(createTreeRow({ __ghost: true, kind: insertingType }, 0));
-        }
-        return;
+    // ---- 过滤 ----
+    function nodeMatches(node, q) { return node.name.toLowerCase().indexOf(q) >= 0; }
+    function subtreeMatches(node, q) {
+      if (nodeMatches(node, q)) return true;
+      return (node.children || []).some((c) => subtreeMatches(c, q));
+    }
+    function appendHighlighted(span, text, q) {
+      if (!q) { span.textContent = text; return; }
+      const lower = text.toLowerCase();
+      let i = 0, pos;
+      while ((pos = lower.indexOf(q, i)) >= 0) {
+        if (pos > i) span.appendChild(document.createTextNode(text.slice(i, pos)));
+        const mark = document.createElement('mark');
+        mark.textContent = text.slice(pos, pos + q.length);
+        span.appendChild(mark);
+        i = pos + q.length;
       }
-      for (const node of state.tree) container.appendChild(createTreeRow(node, 0));
-      // 在根层级插入
-      if (insertingType && insertParentId === null) {
-        container.appendChild(createTreeRow({ __ghost: true, kind: insertingType }, 0));
-      }
+      span.appendChild(document.createTextNode(text.slice(i)));
+    }
+    function updateSearchCount() {
+      const el = document.getElementById('tree-search-count');
+      if (!el) return;
+      const q = treeView.filter.trim().toLowerCase();
+      if (!q) { el.textContent = ''; return; }
+      el.textContent = treeView.flat.filter((r) => nodeMatches(r.node, q)).length + ' 项';
+    }
+    function updateTreeStatus() {
+      const el = document.getElementById('session-status');
+      if (!el) return;
+      if (treeView.selected.size > 1) el.textContent = '已选中 ' + treeView.selected.size + ' 项';
+      else el.textContent = state.activeSessionId ? '已加载会话' : '未加载会话';
+    }
+    function toggleTreeSearch(force) {
+      const bar = document.getElementById('tree-search');
+      const input = document.getElementById('tree-search-input');
+      const show = typeof force === 'boolean' ? force : bar.hidden;
+      bar.hidden = !show;
+      if (show) { input.focus(); input.select(); }
+      else { treeView.filter = ''; input.value = ''; renderTree(); }
+      updateSearchCount();
+    }
+    function closeTreeSearch() {
+      toggleTreeSearch(false);
+      document.getElementById('session-tree').focus({ preventScroll: true });
     }
 
-    function createTreeRow(node, depth) {
+    // ---- 渲染 ----
+    function renderTree() {
+      const container = document.getElementById('session-tree');
+      const q = treeView.filter.trim().toLowerCase();
+      const allPaths = collectPaths(state.tree, new Set());
+      treeView.selected = new Set([...treeView.selected].filter((p) => allPaths.has(p)));
+      if (!allPaths.has(treeView.focusPath)) treeView.focusPath = null;
+      if (!allPaths.has(treeView.anchorPath)) treeView.anchorPath = null;
+
+      container.innerHTML = '';
+      treeView.flat = [];
+      let visibleCount = 0;
+
+      const append = (node, depth, parentPath) => {
+        if (q && !subtreeMatches(node, q)) return;
+        container.appendChild(createTreeRow(node, depth, parentPath, q));
+        treeView.flat.push({ node, depth, parentPath, path: node.filePath });
+        visibleCount++;
+        if (node.kind === 'folder' && isExpanded(node)) {
+          for (const child of node.children || []) append(child, depth + 1, node.filePath);
+          if (insertingType && insertParentPath === node.filePath) {
+            container.appendChild(createTreeRow({ __ghost: true, kind: insertingType }, depth + 1, node.filePath, q));
+          }
+        }
+      };
+      for (const node of state.tree || []) append(node, 0, null);
+      if (insertingType && insertParentPath === null) {
+        container.appendChild(createTreeRow({ __ghost: true, kind: insertingType }, 0, null, q));
+      }
+
+      if (!visibleCount && !insertingType) {
+        const empty = document.createElement('div');
+        if (q) { empty.className = 'tree-filter-empty'; empty.textContent = '没有匹配的会话或目录'; }
+        else {
+          empty.className = 'empty-tree';
+          empty.innerHTML = '<div style="font-size:28px">📭</div><div>还没有会话</div><div>点 ＋ 创建第一个会话</div>';
+        }
+        container.appendChild(empty);
+      }
+      if (!treeView.focusPath && treeView.flat.length) {
+        treeView.focusPath = treeView.flat[0].path;
+        const firstRow = rowElement(treeView.focusPath);
+        if (firstRow) firstRow.classList.add('focused');
+      }
+      updateTreeStatus();
+      updateSearchCount();
+    }
+
+    /** 重绘会话树，但不打断内联新建 / 重命名 */
+    function safeRenderTree() {
+      if (!editingNodeId && !insertingType) renderTree();
+    }
+
+    function createTreeRow(node, depth, parentPath, q) {
       const isGhost = node.__ghost === true;
+      const isEditing = !isGhost && editingPath === node.filePath;
+      const isSession = !isGhost && node.kind === 'session';
+      const kind = node.connectionType === 'ble' || node.connectionType === 'tcp' ? node.connectionType : 'serial';
+      const kindLabel = kind === 'ble' ? '蓝牙 BLE'
+        : kind === 'tcp' ? ('TCP/IP · ' + (node.tcpMode === 'server' ? '服务端' : '客户端')) : '串口';
+      const isTabOpen = !isGhost && isSession && state.tabs.some(t => t.tabId === node.id);
+      const isActive = !isGhost && ((isSession && state.activeTabId === node.id)
+        || (node.kind === 'file' && node.filePath === state.activeFilePath));
 
-      // Ghost: 内联新建行
+      const div = document.createElement('div');
+      div.className = 'tree-row';
+      div.style.paddingLeft = (8 + depth * 12) + 'px';
+      div.draggable = !isEditing && !isGhost;
+      if (!isGhost) {
+        div.dataset.path = node.filePath;
+        div.dataset.id = node.id;
+        div.setAttribute('role', 'treeitem');
+        div.setAttribute('aria-level', String(depth + 1));
+        div.setAttribute('aria-selected', treeView.selected.has(node.filePath) ? 'true' : 'false');
+        if (node.kind === 'folder') div.setAttribute('aria-expanded', isExpanded(node) ? 'true' : 'false');
+      }
+
+      // 缩进参考线
+      for (let i = 0; i < depth; i++) {
+        const line = document.createElement('span');
+        line.className = 'tree-guide-line';
+        line.style.left = (8 + i * 12 + 4) + 'px';
+        div.appendChild(line);
+      }
+
+      // 折叠箭头 / 等宽占位
+      const twisty = document.createElement('span');
+      twisty.className = 'tree-twisty';
+      twisty.style.cssText = 'width:14px;font-size:10px;color:var(--text3);flex-shrink:0;text-align:center;cursor:pointer';
+      if (node.kind === 'folder' && !isGhost) {
+        twisty.textContent = isExpanded(node) ? '▾' : '▸';
+        twisty.title = isExpanded(node) ? '折叠' : '展开';
+        twisty.onclick = (e) => { e.stopPropagation(); setExpanded(node, !isExpanded(node)); renderTree(); };
+      } else {
+        twisty.textContent = '';
+        twisty.style.cursor = 'default';
+      }
+      div.appendChild(twisty);
+
+      // 图标：会话按传输层显示 串口 / 蓝牙 / TCP（矢量图标，跟随当前主题色）
+      const icon = document.createElement('span');
+      icon.className = 'tree-icon' + (isSession ? ' tree-transport' : '');
+      if (node.kind === 'folder') {
+        icon.textContent = (isExpanded(node) && !isGhost) ? '📂' : '📁';
+      } else if (isSession) {
+        icon.appendChild(iconUse(kind));
+        icon.title = kindLabel;
+      } else {
+        icon.appendChild(iconUse('file'));
+      }
+      if (isActive) icon.style.color = isSession ? 'var(--green)' : 'var(--orange)';
+      div.appendChild(icon);
+
+      // ---- 内联新建行 ----
       if (isGhost) {
-        const wrapper = document.createElement('div');
-        const row = document.createElement('div');
-        row.className = 'tree-row';
-        row.style.paddingLeft = (8 + depth * 12) + 'px';
-        // 图标
-        const icon = document.createElement('span');
-        icon.className = 'tree-icon';
-        icon.textContent = node.kind === 'folder' ? '📁' : '📄';
-        row.appendChild(icon);
-
         const input = document.createElement('input');
         input.type = 'text';
         input.placeholder = node.kind === 'folder' ? '目录名称' : '会话名称';
         input.style.cssText = 'flex:1;min-width:0';
-        row.appendChild(input);
-        wrapper.appendChild(row);
-
-        // 自动聚焦
-        setTimeout(() => input.focus(), 50);
+        div.appendChild(input);
+        setTimeout(() => input.focus(), 30);
 
         let committed = false;
         const commit = () => {
-          if (committed) return; // 防止 Enter + blur 双重触发
+          if (committed) return;
           committed = true;
           const name = input.value.trim();
           if (!name) { clearEditingState(); renderTree(); return; }
-          if (node.kind === 'session') {
-            rpc('new_session', { name, parentId: insertParentId })
-              .then(() => { clearEditingState(); })
-              .catch(e => { toast('创建失败: ' + e.message, 'error'); clearEditingState(); renderTree(); });
-          } else {
-            rpc('new_folder', { name, parentId: insertParentId })
-              .then(() => { clearEditingState(); })
-              .catch(e => { toast('创建失败: ' + e.message, 'error'); clearEditingState(); renderTree(); });
-          }
+          const parent = insertParentPath ? findNodeByPath(insertParentPath) : null;
+          const method = node.kind === 'session' ? 'new_session' : 'new_folder';
+          rpc(method, { name, parentId: parent ? parent.id : null })
+            .then((res) => {
+              clearEditingState();
+              // 新建会话后把它打开为标签页，保持原有「创建即进入」体验
+              if (res && res.node && res.node.kind === 'session') openTab(res.node);
+            })
+            .catch((err) => { toast('创建失败: ' + err.message, 'error'); clearEditingState(); renderTree(); });
         };
-
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') { e.preventDefault(); commit(); }
           if (e.key === 'Escape') { e.preventDefault(); committed = true; clearEditingState(); renderTree(); }
         });
         input.addEventListener('blur', () => {
-          setTimeout(() => {
-            if (!committed && insertingType !== null) { commit(); }
-          }, 100);
+          setTimeout(() => { if (!committed && insertingType !== null) commit(); }, 100);
         });
-        // 阻止点击冒泡
-        row.onclick = (e) => e.stopPropagation();
-        // 阻止拖拽
-        row.draggable = false;
-        return wrapper;
+        div.onclick = (e) => e.stopPropagation();
+        return div;
       }
 
-      // ---- 普通节点 ----
-      const isEditing = node.id === editingNodeId;
-
-      const div = document.createElement('div');
-      div.className = 'tree-row';
-      div.style.paddingLeft = (8 + depth * 12) + 'px';
-      div.draggable = !isEditing;
-
-      // 箭头 (仅目录)
-      if (node.kind === 'folder') {
-        const arrow = document.createElement('span');
-        arrow.textContent = node.expanded ? '▾' : '▸';
-        arrow.style.cssText = 'width:14px;font-size:10px;color:var(--text3);flex-shrink:0;cursor:pointer';
-        arrow.onclick = (e) => { e.stopPropagation(); node.expanded = !node.expanded; renderTree(); };
-        div.appendChild(arrow);
-      }
-
-      // 图标
-      const icon = document.createElement('span');
-      icon.className = 'tree-icon';
-      icon.textContent = node.kind === 'folder' ? (node.expanded ? '📂' : '📁') : node.kind === 'session' ? '📄' : '📝';
-      const isActive = (node.kind === 'session' && node.sessionId === state.activeSessionId) || (node.kind === 'file' && node.filePath === state.activeFilePath);
-      if (isActive) icon.style.color = node.kind === 'session' ? 'var(--green)' : 'var(--orange)';
-      div.appendChild(icon);
-
-      // 名称 或 编辑框
+      // ---- 内联重命名行 ----
       if (isEditing) {
         const input = document.createElement('input');
         input.type = 'text';
@@ -1394,132 +2812,383 @@
           const newName = input.value.trim();
           const oldName = node.name;
           clearEditingState();
-          if (newName && newName !== oldName) {
-            rpc('rename_node', { nodeId: node.id, newName }).catch(console.error);
-          }
           renderTree();
+          if (!newName || newName === oldName) return;
+          rpc('rename_node', { nodeId: node.id, newName })
+            .catch((err) => toast('重命名失败：' + err.message, 'error'));
         };
-
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
           if (e.key === 'Escape') { e.preventDefault(); clearEditingState(); renderTree(); }
         });
         input.addEventListener('blur', () => {
           setTimeout(() => {
-            if (editingNodeId !== node.id) return;
-            if (Date.now() < renameGuardUntil) {
-              input.focus();
-              input.select();
-              return;
-            }
+            if (editingPath !== node.filePath) return;
+            if (Date.now() < renameGuardUntil) { input.focus(); input.select(); return; }
             commitRename();
           }, 100);
         });
-        // 阻止行点击事件
         div.onclick = (e) => e.stopPropagation();
-        requestAnimationFrame(() => {
-          input.focus();
-          input.select();
-        });
+        requestAnimationFrame(() => { input.focus(); input.select(); });
       } else {
+        // ---- 普通行 ----
         const name = document.createElement('span');
         name.className = 'tree-name';
-        name.textContent = node.name;
+        appendHighlighted(name, node.name, q);
         div.appendChild(name);
 
-        // 活动标记
+        if (isSession) {
+          const kindTag = document.createElement('span');
+          kindTag.className = 'tree-kind ' + kind;
+          kindTag.textContent = kind === 'ble' ? 'BLE' : kind === 'tcp' ? 'TCP' : 'COM';
+          kindTag.title = kindLabel;
+          div.appendChild(kindTag);
+        }
         if (isActive) {
+          const live = isSession && state.serialOpen;
           const badge = document.createElement('span');
-          badge.className = 'tree-badge'; badge.textContent = '●';
+          badge.className = live ? 'tree-badge tree-live' : 'tree-badge';
+          badge.textContent = live ? '' : '●';
+          badge.title = live ? '已连接' : '当前会话';
+          if (live) badge.setAttribute('aria-label', '已连接');
           div.appendChild(badge);
         }
 
-        // 单击事件
-        div.onclick = (e) => {
-          clearTimeout(treeClickTimer);
-          if (e.detail > 1) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (node.kind !== 'file') {
-              beginRename(node.id);
-            }
-            return;
-          }
-          treeClickTimer = setTimeout(() => {
-            treeClickTimer = null;
-            if (editingNodeId) return;
-            selectedNodeId = node.id;
-            if (node.kind === 'session') loadSession(node.id);
-            else if (node.kind === 'file') openFile(node.id);
-            else { node.expanded = !node.expanded; renderTree(); }
-          }, 280);
-        };
-        // 双击由 click.detail 分流处理；这里仅阻止浏览器默认选中文本。
-        div.ondblclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        };
-        // 右键菜单
-        div.oncontextmenu = (e) => { e.preventDefault(); showContextMenu(e, node); };
+        div.onclick = (e) => onRowClick(e, node);
+        div.ondblclick = (e) => onRowDoubleClick(e, node);
+        div.oncontextmenu = (e) => onRowContextMenu(e, node);
+        setupRowDrag(div, node);
       }
 
-      if (node.id === selectedNodeId) div.classList.add('selected');
+      if (treeView.selected.has(node.filePath)) div.classList.add('selected');
+      if (treeView.focusPath === node.filePath && !isEditing) div.classList.add('focused');
       if (isActive && !isEditing) div.classList.add('active');
-
-      // 拖拽
-      if (!isEditing) {
-        div.ondragstart = (e) => { e.dataTransfer.setData('text/plain', node.id); };
-        if (node.kind === 'folder') {
-          div.ondragover = (e) => { e.preventDefault(); e.stopPropagation(); div.classList.add('drag-over'); };
-          div.ondragleave = () => div.classList.remove('drag-over');
-          div.ondrop = (e) => {
-            e.preventDefault(); e.stopPropagation(); div.classList.remove('drag-over');
-            const draggedId = e.dataTransfer.getData('text/plain');
-            if (draggedId && draggedId !== node.id) rpc('move_node', { nodeId: draggedId, targetId: node.id }).catch(console.error);
-          };
-        }
-      }
-
-      const wrapper = document.createElement('div');
-      wrapper.appendChild(div);
-
-      // 子节点
-      if (node.kind === 'folder' && node.expanded && node.children) {
-        for (const child of node.children) wrapper.appendChild(createTreeRow(child, depth + 1));
-        // 如果正在此目录下新建
-        if (insertingType && insertParentId === node.id) {
-          wrapper.appendChild(createTreeRow({ __ghost: true, kind: insertingType }, depth + 1));
-        }
-      }
-
-      return wrapper;
+      if (isTabOpen && !isActive && !isEditing) div.classList.add('tab-open');
+      return div;
     }
 
+    function beginRename(nodeId, path) {
+      const node = (path ? findNodeByPath(path) : null) || findNode(nodeId);
+      if (!node) return;
+      editingNodeId = node.id;
+      editingPath = node.filePath;
+      renameGuardUntil = Date.now() + 800;
+      treeView.selected = new Set([node.filePath]);
+      treeView.focusPath = node.filePath;
+      renderTree();
+    }
+
+    function openNode(node) {
+      if (!node) return;
+      if (node.kind === 'session') openTab(node);
+      else if (node.kind === 'file') openFile(node.id);
+      else { setExpanded(node, !isExpanded(node)); renderTree(); }
+    }
+
+    function onRowClick(e, node) {
+      if (e.detail > 1) { e.preventDefault(); return; }
+      e.stopPropagation();
+      document.getElementById('session-tree').focus({ preventScroll: true });
+      const path = node.filePath;
+      const mod = e.metaKey || e.ctrlKey;
+      if (e.shiftKey && treeView.anchorPath) {
+        const a0 = treeView.flat.findIndex((r) => r.path === treeView.anchorPath);
+        const b0 = treeView.flat.findIndex((r) => r.path === path);
+        if (a0 >= 0 && b0 >= 0) {
+          const [a, b] = a0 < b0 ? [a0, b0] : [b0, a0];
+          treeView.selected = new Set(treeView.flat.slice(a, b + 1).map((r) => r.path));
+        }
+      } else if (mod) {
+        const next = new Set(treeView.selected);
+        if (next.has(path)) next.delete(path); else next.add(path);
+        treeView.selected = next;
+        treeView.anchorPath = path;
+      } else {
+        treeView.selected = new Set([path]);
+        treeView.anchorPath = path;
+      }
+      selectedNodeId = node.id;   // 兼容旧的选中变量
+      treeView.focusPath = path;
+
+      // 单击 = VS Code 的「预览打开」；双击才是固定打开
+      if (!mod && !e.shiftKey) {
+        if (node.kind === 'session') openTab(node);
+        else if (node.kind === 'file') openFile(node.id);
+        else if (node.kind === 'folder') setExpanded(node, !isExpanded(node));
+      }
+      renderTree();
+    }
+
+    function onRowDoubleClick(e, node) {
+      e.preventDefault();
+      e.stopPropagation();
+      // 双击 = 打开（不再是重命名；重命名用 F2 / 右键）
+      if (node.kind === 'session') openTab(node);
+      else if (node.kind === 'file') openFile(node.id);
+      // 文件夹：单击已切换展开，避免双击来回抖动
+    }
+
+    function onRowContextMenu(e, node) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!treeView.selected.has(node.filePath)) {
+        treeView.selected = new Set([node.filePath]);
+        treeView.anchorPath = node.filePath;
+        selectedNodeId = node.id;
+      }
+      treeView.focusPath = node.filePath;
+      renderTree();
+      showContextMenu(e, node);
+    }
+
+    // ---- 拖放：插入位置指示线 + 批量移动 ----
+    function readDragPaths(e) {
+      const raw = e.dataTransfer.getData('text/plain');
+      if (!raw) return [];
+      if (raw.charAt(0) === '[') {
+        try { const v = JSON.parse(raw); return Array.isArray(v) ? v : []; } catch { return []; }
+      }
+      const n = findNode(raw);   // 兼容旧格式：单个节点 id
+      return n ? [n.filePath] : [];
+    }
+    function clearDropHint() {
+      document.querySelectorAll('#session-tree .drop-before, #session-tree .drop-after, #session-tree .drag-over')
+        .forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drag-over'));
+      treeView.dropHint = null;
+    }
+    function setDropHint(path, position) {
+      if (treeView.dropHint && treeView.dropHint.path === path && treeView.dropHint.position === position) return;
+      clearDropHint();
+      const el = rowElement(path);
+      if (!el) return;
+      el.classList.add(position === 'inside' ? 'drag-over' : 'drop-' + position);
+      treeView.dropHint = { path, position };
+    }
+    function setupRowDrag(div, node) {
+      div.ondragstart = (e) => {
+        const paths = treeView.selected.has(node.filePath) && treeView.selected.size > 1
+          ? selectedPaths() : [node.filePath];
+        e.dataTransfer.setData('text/plain', JSON.stringify(paths));
+        e.dataTransfer.effectAllowed = 'move';
+      };
+      div.ondragend = () => clearDropHint();
+      div.ondragover = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const rect = div.getBoundingClientRect();
+        const ratio = (e.clientY - rect.top) / Math.max(1, rect.height);
+        let position;
+        if (node.kind === 'folder' && ratio > 0.28 && ratio < 0.72) position = 'inside';
+        else position = ratio < 0.5 ? 'before' : 'after';
+        setDropHint(node.filePath, position);
+      };
+      div.ondrop = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const hint = treeView.dropHint || { path: node.filePath, position: 'inside' };
+        const paths = readDragPaths(e).filter((p) => p !== node.filePath);
+        clearDropHint();
+        const ids = pathsToIds(paths);
+        if (!ids.length) return;
+        if (hint.position === 'inside' && node.kind === 'folder') {
+          rpc('move_nodes', { nodeIds: ids, targetId: node.id }).catch(console.error);
+        } else {
+          rpc('reorder_nodes', { nodeIds: ids, targetId: node.id, position: hint.position }).catch(console.error);
+        }
+      };
+    }
+
+    // ---- 复制 / 剪切 / 粘贴 / 删除 / 撤销 ----
+    function copySelection(cut) {
+      const paths = selectedPaths();
+      if (!paths.length) { toast('请先选中节点', ''); return; }
+      treeView.clipboard = { paths, cut: !!cut };
+      toast((cut ? '已剪切 ' : '已复制 ') + paths.length + ' 项', '');
+    }
+    function pasteIntoTarget(targetPath) {
+      const cb = treeView.clipboard;
+      if (!cb || !cb.paths.length) { toast('剪贴板为空', ''); return; }
+      let destId = null;
+      if (targetPath) {
+        const target = findNodeByPath(targetPath);
+        if (target && target.kind === 'folder') destId = target.id;
+        else {
+          const row = treeView.flat.find((r) => r.path === targetPath);
+          const parent = row && row.parentPath ? findNodeByPath(row.parentPath) : null;
+          destId = parent ? parent.id : null;
+        }
+      }
+      const ids = pathsToIds(cb.paths);
+      if (!ids.length) { toast('剪贴板中的节点已不存在', 'error'); treeView.clipboard = null; return; }
+      const p = cb.cut
+        ? rpc('move_nodes', { nodeIds: ids, targetId: destId })
+        : rpc('copy_nodes', { nodeIds: ids, targetId: destId });
+      p.then(() => {
+        if (cb.cut) treeView.clipboard = null;
+        toast((cb.cut ? '已移动 ' : '已粘贴 ') + ids.length + ' 项', 'success');
+      }).catch((err) => toast('粘贴失败: ' + err.message, 'error'));
+    }
+    async function deleteSelection() {
+      const paths = selectedPaths();
+      if (!paths.length) return;
+      const nodes = paths.map((p) => findNodeByPath(p)).filter(Boolean);
+      const folders = nodes.filter((n) => n.kind === 'folder');
+      const top = nodes.filter((n) => !folders.some((f) => f !== n && n.filePath.startsWith(f.filePath + '/')));
+      const msg = top.length === 1
+        ? (top[0].kind === 'folder'
+          ? '确定删除目录「' + top[0].name + '」及其所有内容？'
+          : '确定删除「' + top[0].name + '」？')
+        : '确定删除选中的 ' + top.length + ' 项？';
+      const ok = await showConfirm({
+        title: '删除',
+        message: msg + ' 可用 ⌘Z 撤销。',
+        confirmText: '删除', danger: true, icon: '🗑️',
+      });
+      document.getElementById('session-tree').focus({ preventScroll: true });
+      if (!ok) return;
+      const ids = pathsToIds(paths);
+      try {
+        const res = await rpc('delete_nodes', { nodeIds: ids });
+        treeView.undoLabel = res.undoLabel || null;
+        treeView.selected.clear();
+        toast('已删除 ' + ids.length + ' 项（⌘Z 可撤销）', 'success');
+      } catch (err) { toast('删除失败: ' + err.message, 'error'); }
+    }
+    function deleteNode(node) {
+      if (!node) return;
+      treeView.selected = new Set([node.filePath]);
+      treeView.focusPath = node.filePath;
+      deleteSelection();
+    }
+    function undoDelete() {
+      rpc('undo_delete').then((r) => {
+        toast(r && r.success ? '已撤销删除' : '没有可撤销的操作', r && r.success ? 'success' : '');
+      }).catch((err) => toast('撤销失败: ' + err.message, 'error'));
+    }
+
+    // ---- 键盘：VS Code 资源管理器键位 ----
+    function onTreeKeyDown(e) {
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (editingNodeId || insertingType) return;
+      const rows = treeView.flat;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.shiftKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'a' || key === 'c' || key === 'x' || key === 'v' || key === 'z') e.preventDefault();
+        if (key === 'a') {
+          treeView.selected = new Set(rows.map((r) => r.path));
+          treeView.anchorPath = rows.length ? rows[0].path : null;
+          renderTree(); return;
+        }
+        if (key === 'c') { copySelection(false); return; }
+        if (key === 'x') { copySelection(true); return; }
+        if (key === 'v') { pasteIntoTarget(primaryPath()); return; }
+        if (key === 'z') { undoDelete(); return; }
+      }
+      if (!rows.length) return;
+      const idx = Math.max(0, rows.findIndex((r) => r.path === treeView.focusPath));
+      const row = rows[idx];
+      const cur = row.node;
+      const moveFocus = (nextIdx, extend) => {
+        const ni = Math.max(0, Math.min(rows.length - 1, nextIdx));
+        const path = rows[ni].path;
+        if (extend && treeView.anchorPath) {
+          const ai = rows.findIndex((r) => r.path === treeView.anchorPath);
+          if (ai >= 0) {
+            const [a, b] = ai < ni ? [ai, ni] : [ni, ai];
+            treeView.selected = new Set(rows.slice(a, b + 1).map((r) => r.path));
+          }
+        } else if (!extend) {
+          treeView.selected = new Set([path]);
+          treeView.anchorPath = path;
+        }
+        focusRow(path);
+      };
+      switch (e.key) {
+        case 'ArrowDown': e.preventDefault(); moveFocus(idx + 1, e.shiftKey); return;
+        case 'ArrowUp': e.preventDefault(); moveFocus(idx - 1, e.shiftKey); return;
+        case 'Home': e.preventDefault(); moveFocus(0, e.shiftKey); return;
+        case 'End': e.preventDefault(); moveFocus(rows.length - 1, e.shiftKey); return;
+        case 'ArrowRight': {
+          e.preventDefault();
+          if (cur.kind === 'folder' && !isExpanded(cur)) { setExpanded(cur, true); renderTree(); }
+          else if (cur.children && cur.children.length) {
+            const at = rows.findIndex((r) => r.path === cur.children[0].filePath);
+            if (at >= 0) moveFocus(at, e.shiftKey);
+          }
+          return;
+        }
+        case 'ArrowLeft': {
+          e.preventDefault();
+          if (cur.kind === 'folder' && isExpanded(cur) && !treeView.filter) { setExpanded(cur, false); renderTree(); }
+          else if (row.parentPath) {
+            const at = rows.findIndex((r) => r.path === row.parentPath);
+            if (at >= 0) moveFocus(at, e.shiftKey);
+          }
+          return;
+        }
+        case 'Enter': e.preventDefault(); openNode(cur); return;
+        case 'F2': e.preventDefault(); beginRename(cur.id, cur.filePath); return;
+        case 'Delete': case 'Backspace': e.preventDefault(); deleteSelection(); return;
+        case 'Escape':
+          e.preventDefault();
+          if (treeView.filter) closeTreeSearch();
+          else { treeView.selected.clear(); treeView.anchorPath = null; renderTree(); }
+          return;
+      }
+      // VS Code 风格的输入即筛选（树聚焦时直接敲字符）
+      if (!mod && !e.altKey && e.key.length === 1 && /\S/.test(e.key) && e.key !== ' ') {
+        e.preventDefault();
+        toggleTreeSearch(true);
+        const input = document.getElementById('tree-search-input');
+        input.value = e.key;
+        treeView.filter = e.key;
+        input.dispatchEvent(new Event('input'));
+      }
+    }
+
+    // ---- 新建 / 刷新 ----
     function clearEditingState() {
       editingNodeId = null;
+      editingPath = null;
       insertingType = null;
-      insertParentId = null;
+      insertParentPath = null;
       renameGuardUntil = 0;
+      // 编辑期间积压的树更新在结束后补一次重绘，避免丢失新节点
+      if (treeView.pendingRender) {
+        treeView.pendingRender = false;
+        renderTree();
+      }
     }
-
-    function findFirstSession(nodes) {
-      for (const n of nodes) { if (n.kind === 'session') return n; const r = findFirstSession(n.children || []); if (r) return r; }
-      return null;
+    function startInsert(type, forceParent) {
+      clearEditingState();
+      insertingType = type;
+      let parentPath = null;
+      if (forceParent) parentPath = forceParent;
+      else {
+        const focus = primaryPath();
+        const sel = focus ? findNodeByPath(focus) : null;
+        const row = treeView.flat.find((r) => r.path === focus);
+        parentPath = sel && sel.kind === 'folder' ? sel.filePath : (row ? row.parentPath : null);
+      }
+      insertParentPath = parentPath;
+      const parent = parentPath ? findNodeByPath(parentPath) : null;
+      if (parent) setExpanded(parent, true);
+      renderTree();
     }
-
-    function findNode(id) {
-      function _find(nodes) { for (const n of nodes) { if (n.id === id) return n; const r = _find(n.children || []); if (r) return r; } return null; }
-      return _find(state.tree);
-    }
-
-    function loadSession(nodeId) { rpc('load_session', { nodeId }).catch(e => toast('加载会话失败: ' + e.message, 'error')); }
-
+    function newSession() { startInsert('session'); }
+    function newFolder() { startInsert('folder'); }
+    /** 兼容别名：切 tab 绝不走 load_session，只按 id 打开/切换标签页 */
+    function loadSession(nodeId) { openTabById(nodeId); }
     function refreshSessionTree(loadFirst) {
-      rpc('get_tree').then(res => {
+      rpc('get_tree').then((res) => {
         state.tree = res.tree || [];
-        state.activeSessionId = res.activeSessionId || null;
-        state.activeFilePath = res.activeFilePath || null;
-        state.logEntries = res.logEntries || state.logEntries;
+        const tab = activeTab();
+        if (tab) {
+          if (res.activeSessionId !== undefined) tab.activeSessionId = res.activeSessionId || tab.activeSessionId;
+          if (res.activeFilePath !== undefined) tab.activeFilePath = res.activeFilePath;
+          if (res.logEntries) tab.logEntries = res.logEntries;
+          projectTabToState(tab);
+        }
         clearEditingState();
         applyState();
         if (loadFirst) {
@@ -1527,53 +3196,118 @@
           if (first) loadSession(first.id);
         }
         toast('会话树已刷新', 'success');
-      }).catch(e => toast('刷新会话树失败: ' + e.message, 'error'));
+      }).catch((e) => toast('刷新会话树失败: ' + e.message, 'error'));
     }
 
-    /** 开始新建 — 设置插入状态并刷新树 */
-    function startInsert(type) {
-      clearEditingState();
-      insertingType = type;
-      // 确定父节点：如果选中的是文件夹 → 在文件夹内创建；否则在根下
-      const sel = selectedNodeId ? findNode(selectedNodeId) : null;
-      insertParentId = (sel && sel.kind === 'folder') ? sel.id : null;
-      // 确保父目录展开
-      if (sel && sel.kind === 'folder') sel.expanded = true;
-      renderTree();
-    }
-
-    function newSession() { startInsert('session'); }
-    function newFolder() { startInsert('folder'); }
-
-    function deleteNode(node) {
-      const msg = node.kind === 'folder'
-        ? `确定删除目录 "${node.name}" 及其所有内容?`
-        : `确定删除 "${node.name}"?`;
-      if (confirm(msg)) rpc('delete_node', { nodeId: node.id }).catch(console.error);
-    }
-
+    // ---- 右键菜单（DOM 构建，避免字符串注入） ----
     function showContextMenu(e, node) {
       const menu = document.getElementById('ctx-menu');
-      let html = '';
-      if (node.kind === 'folder') {
-        html += `<button class="ctx-item" onclick="selectedNodeId='${node.id}';startInsert('session');hideCtxMenu()">📄 新建会话</button>`;
-        html += `<button class="ctx-item" onclick="selectedNodeId='${node.id}';startInsert('folder');hideCtxMenu()">📁 新建子目录</button>`;
-        html += '<div class="ctx-divider"></div>';
+      menu.innerHTML = '';
+      const add = (label, hotkey, handler, opts) => {
+        const btn = document.createElement('button');
+        btn.className = 'ctx-item' + (opts && opts.danger ? ' danger' : '');
+        const text = document.createElement('span');
+        text.textContent = label;
+        btn.appendChild(text);
+        if (hotkey) {
+          const k = document.createElement('span');
+          k.className = 'ctx-hotkey';
+          k.textContent = hotkey;
+          btn.appendChild(k);
+        }
+        if (opts && opts.disabled) btn.disabled = true;
+        else btn.onclick = (ev) => { ev.stopPropagation(); hideCtxMenu(); handler(); };
+        menu.appendChild(btn);
+      };
+      const divider = () => {
+        const d = document.createElement('div');
+        d.className = 'ctx-divider';
+        menu.appendChild(d);
+      };
+
+      if (node && node.kind === 'folder') {
+        add('📄 新建会话', '', () => startInsert('session', node.filePath));
+        add('📁 新建子目录', '', () => startInsert('folder', node.filePath));
+        add('🔽 展开全部子级', '', () => setSubtreeExpanded(node, true));
+        divider();
       }
-      html += `<button class="ctx-item" onclick="beginRename('${node.id}');hideCtxMenu()">✏️ 重命名</button>`;
-      html += '<div class="ctx-divider"></div>';
-      html += `<button class="ctx-item danger" onclick="hideCtxMenu();deleteNode(findNode('${node.id}'));">🗑 删除</button>`;
-      menu.innerHTML = html;
-      menu.style.display = 'block'; menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px';
+      if (node && (node.kind === 'session' || node.kind === 'file')) {
+        add('📂 打开', 'Enter', () => openNode(node));
+      }
+      if (!node) {
+        add('📄 新建会话', '', () => startInsert('session', null));
+        add('📁 新建目录', '', () => startInsert('folder', null));
+        divider();
+      }
+      add('✏️ 重命名', 'F2', () => beginRename(node.id, node.filePath), { disabled: !node });
+      divider();
+      add('📋 复制', '⌘C', () => copySelection(false), { disabled: !node });
+      add('✂️ 剪切', '⌘X', () => copySelection(true), { disabled: !node });
+      add('📥 粘贴', '⌘V', () => pasteIntoTarget(node ? node.filePath : null), { disabled: !treeView.clipboard });
+      divider();
+      add('⊟ 全部折叠', '', () => setAllExpanded(false));
+      add('⊞ 全部展开', '', () => setAllExpanded(true));
+      add('↻ 刷新', '', () => refreshSessionTree());
+      divider();
+      add('🗑 删除', 'Delete', () => node ? deleteNode(node) : deleteSelection(),
+        { danger: true, disabled: !node && treeView.selected.size === 0 });
+
+      menu.style.display = 'block';
+      menu.style.visibility = 'hidden';
+      const rect = menu.getBoundingClientRect();
+      menu.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - rect.width - 8)) + 'px';
+      menu.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - rect.height - 8)) + 'px';
+      menu.style.visibility = 'visible';
+      document.removeEventListener('click', hideCtxMenu);
       setTimeout(() => document.addEventListener('click', hideCtxMenu, { once: true }), 0);
     }
-    function hideCtxMenu() { document.getElementById('ctx-menu').style.display = 'none'; }
+    function hideCtxMenu() {
+      document.getElementById('ctx-menu').style.display = 'none';
+      document.removeEventListener('click', hideCtxMenu);
+    }
 
-    // Root drop target
+    // ---- 容器级事件：空白点击 / 空白右键 / 根拖放 / 键盘 ----
     (function () {
       const tree = document.getElementById('session-tree');
-      tree.ondragover = (e) => e.preventDefault();
-      tree.ondrop = (e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (id) rpc('move_node', { nodeId: id, targetId: null }).catch(console.error); };
+      tree.addEventListener('click', (e) => {
+        if (e.target.closest('.tree-row')) return;
+        treeView.selected.clear();
+        treeView.anchorPath = null;
+        selectedNodeId = null;
+        renderTree();
+      });
+      tree.addEventListener('contextmenu', (e) => {
+        if (e.target.closest('.tree-row')) return;
+        e.preventDefault();
+        showContextMenu(e, null);
+      });
+      tree.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.target === tree) clearDropHint();
+      });
+      tree.addEventListener('drop', (e) => {
+        if (e.target.closest('.tree-row')) return;
+        e.preventDefault();
+        const ids = pathsToIds(readDragPaths(e));
+        if (ids.length) rpc('move_nodes', { nodeIds: ids, targetId: null }).catch(console.error);
+      });
+      tree.addEventListener('keydown', onTreeKeyDown);
+
+      const searchInput = document.getElementById('tree-search-input');
+      searchInput.addEventListener('input', () => { treeView.filter = searchInput.value; renderTree(); });
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); closeTreeSearch(); }
+        else if (e.key === 'Enter') {
+          e.preventDefault();
+          const q = treeView.filter.trim().toLowerCase();
+          const hit = treeView.flat.find((r) => q && nodeMatches(r.node, q) && r.node.kind !== 'folder');
+          if (hit) openNode(hit.node);
+          closeTreeSearch();
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          tree.focus({ preventScroll: true });
+        }
+      });
     })();
 
     // ============================================================
@@ -1591,7 +3325,17 @@
         const h = document.createElement('div'); h.className = 'preset-group-header';
         h.innerHTML = `<span style="font-size:10px;color:var(--text3)">▾</span><span>📁 ${escHtml(g.name)}</span><span style="flex:1"></span><span style="font-size:10px;color:var(--text3)">${g.commands.length}</span><button class="btn-icon" style="font-size:10px" onclick="event.stopPropagation();addCommandToGroup('${g.id}')">＋</button>`;
         h.onclick = () => { selectedGroupId = g.id; };
-        h.oncontextmenu = (e) => { e.preventDefault(); if (confirm('删除分组 "' + g.name + '"?')) rpc('remove_group', { id: g.id }).catch(console.error); };
+        h.oncontextmenu = async (e) => {
+          e.preventDefault();
+          const ok = await showConfirm({
+            title: '删除分组',
+            message: `确定删除分组「${g.name}」及其所有预设指令？此操作不可撤销。`,
+            confirmText: '删除',
+            danger: true,
+            icon: '🗑️',
+          });
+          if (ok) rpc('remove_group', { id: g.id }).catch(err => toast('删除失败: ' + err.message, 'error'));
+        };
         gd.appendChild(h);
         for (const cmd of g.commands) {
           const cd = document.createElement('div'); cd.className = 'preset-cmd';
@@ -1604,7 +3348,71 @@
       }
     }
 
-    function addGroup() { const name = prompt('分组名称:'); if (name && name.trim()) rpc('add_group', { name: name.trim() }).catch(console.error); }
+    async function addGroup() {
+      const name = await showPrompt({
+        title: '新建分组',
+        message: '为预设指令分组起一个名称。',
+        placeholder: '例如：常用 AT 指令',
+        confirmText: '创建',
+        maxLength: 60,
+      });
+      if (name) rpc('add_group', { name }).catch(e => toast('创建失败: ' + e.message, 'error'));
+    }
+
+    // ---- 批量导入预设 (JSON) ----
+
+    /** 序列化为可导入的 JSON 模板（去掉内部 id，方便手工编辑） */
+    function presetsToImportJson(groups) {
+      return JSON.stringify((groups || []).map(g => ({
+        name: g.name,
+        commands: (g.commands || []).map(c => ({
+          name: c.name,
+          payload: c.payload,
+          displayMode: c.displayMode === 'hex' ? 'hex' : 'ascii',
+          hotkey: Number.isInteger(c.hotkey) && c.hotkey >= 1 && c.hotkey <= 9 ? c.hotkey : null,
+          appendNewline: c.appendNewline === true,
+        })),
+      })), null, 2);
+    }
+
+    function showPresetImport() {
+      const overlay = document.createElement('div'); overlay.className = 'modal-overlay';
+      overlay.innerHTML = `
+    <div class="modal" style="max-width:600px;width:92%">
+      <h3>批量导入预设指令 (JSON)</h3>
+      <div class="form-group">
+        <label>JSON 内容<br><span style="font-weight:400;color:var(--text3)">格式：[{ "name": "分组名", "commands": [{ "name", "payload", "displayMode": "ascii|hex", "hotkey": 1~9 或 null, "appendNewline": true|false }] }]</span></label>
+        <textarea id="import-json" spellcheck="false" style="min-height:280px;font-family:ui-monospace,Menlo,monospace;font-size:12px">${escHtml(presetsToImportJson(state.presets))}</textarea>
+      </div>
+      <div class="form-row"><label class="checkbox-row"><input type="checkbox" id="import-replace" checked>覆盖现有分组（不勾选则追加到现有分组之后）</label></div>
+      <div class="btn-row">
+        <button class="btn" id="import-template-btn" title="填入服务端默认数据模板">恢复默认模板</button>
+        <span style="flex:1"></span>
+        <button class="btn" onclick="this.closest('.modal-overlay').remove()">取消</button>
+        <button class="btn btn-primary" id="import-save-btn">导入</button>
+      </div>
+    </div>`;
+      document.body.appendChild(overlay);
+      const ta = overlay.querySelector('#import-json');
+      overlay.querySelector('#import-template-btn').onclick = () => {
+        rpc('preset_template').then(res => { ta.value = presetsToImportJson(res.template); }).catch(console.error);
+      };
+      overlay.querySelector('#import-save-btn').onclick = () => {
+        let parsed;
+        try { parsed = JSON.parse(ta.value); }
+        catch (e) { toast('JSON 解析失败: ' + e.message, 'error'); return; }
+        const replace = overlay.querySelector('#import-replace').checked;
+        rpc('import_presets', { groups: parsed, replace })
+          .then(stats => {
+            overlay.remove();
+            let msg = `已导入 ${stats.groupCount} 个分组、${stats.commandCount} 条指令`;
+            if (stats.skipped) msg += `，跳过 ${stats.skipped} 条无效数据`;
+            toast(msg);
+          })
+          .catch(e => toast('导入失败: ' + e.message, 'error'));
+      };
+      overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+    }
     function addCommand() {
       if (!state.presets || state.presets.length === 0) { toast('请先创建分组', 'warn'); return; }
       addCommandToGroup(selectedGroupId || state.presets[0].id);
@@ -1679,19 +3487,41 @@
     }
 
     function clearLogs() { rpc('clear_logs').catch(console.error); }
+
+    // 导出为 JSON 数组，每条记录: { time, text, hex, type: 'send' | 'receive' }
+    // text 优先按 UTF-8 解码（可保留中文），非法字节序列回退到接收区的 ASCII 显示规则；
+    // 控制字符统一显示为 '.'，原始字节始终完整保存在 hex 中。
+    function logBytesToText(data) {
+      const bytes = Array.isArray(data) ? data : [];
+      const ascii = bytes.map(b => (b >= 0x20 && b <= 0x7E) ? String.fromCharCode(b) : '.').join('');
+      try {
+        const decoded = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes));
+        return Array.from(decoded).map(ch => {
+          const cp = ch.codePointAt(0);
+          return (cp < 0x20 || cp === 0x7F) ? '.' : ch;
+        }).join('');
+      } catch {
+        return ascii;
+      }
+    }
     function exportLogs() {
       rpc('export_logs').then(res => {
-        let text = '';
-        for (const e of (res.entries || [])) {
-          const ts = new Date(e.timestamp).toISOString();
-          const ascii = e.data.map(b => (b >= 0x20 && b <= 0x7E) ? String.fromCharCode(b) : '.').join('');
-          const hex = e.data.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
-          text += `[${ts}] ${e.direction} | ASCII: ${ascii}\n                   HEX: ${hex}\n`;
-        }
-        const blob = new Blob([text], { type: 'text/plain' });
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-        a.download = `serialport-tool-log-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.txt`; a.click();
-        toast('日志已导出', 'success');
+        const records = (res.entries || []).map(e => {
+          const bytes = Array.isArray(e.data) ? e.data : [];
+          return {
+            time: new Date(e.timestamp).toISOString(),
+            text: logBytesToText(bytes),
+            hex: bytes.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' '),
+            type: e.direction === 'TX' ? 'send' : 'receive',
+          };
+        });
+        const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url;
+        a.download = `serialport-tool-log-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast('日志已导出 (JSON)', 'success');
       }).catch(console.error);
     }
 
@@ -1706,6 +3536,7 @@
         const res = await rpc('list_devices');
         const devices = res.devices || [];
         state.serialPortStatus = res.serialPortStatus || state.serialPortStatus;
+        state.bleStatus = res.bleStatus || state.bleStatus;
 
         // 检查串口模块可用性
         if (state.serialPortStatus && !state.serialPortStatus.available) {
@@ -1735,7 +3566,36 @@
 
     function toggleConnect() {
       if (state.serialOpen) {
-        rpc('close_port').catch(e => toast('断开失败: ' + e.message, 'error'));
+        const method = state.transport === 'ble' ? 'ble_disconnect' : state.transport === 'tcp' ? 'tcp_disconnect' : 'close_port';
+        rpc(method).catch(e => toast('断开失败: ' + e.message, 'error'));
+      } else if (state.transport === 'ble') {
+        const sel = document.getElementById('ble-device-select');
+        let device = state.bleDevices.find(d => d.id === sel.value);
+        // 上次使用的设备可能不在本次扫描结果里，仍允许尝试连接（后端会提示需重新搜索）
+        if (!device && sel.value && state.config.lastBleDevice && state.config.lastBleDevice.id === sel.value) {
+          device = { id: sel.value, name: state.config.lastBleDevice.name };
+        }
+        if (!device) {
+          if (state.bleStatus && !state.bleStatus.available) {
+            toast('BLE 模块不可用: ' + (state.bleStatus.reason || '请使用 Node.js 运行'), 'error');
+          } else {
+            toast('请先搜索并选择蓝牙设备', 'warn');
+          }
+          return;
+        }
+        rpc('ble_connect', { device, uuids: getBleUuids() }).then(res => {
+          const d = res && res.discovery;
+          if (d && d.write) {
+            toast(`已连接 · 写入 ${d.write.uuid} / 通知 ${d.notify ? d.notify.uuid : '无'}`, 'success');
+          }
+        }).catch(e => toast('连接失败: ' + e.message, 'error'));
+      } else if (state.transport === 'tcp') {
+        const cfg = getTcpConfig();
+        if (!cfg.host || !(cfg.port >= 1 && cfg.port <= 65535)) {
+          toast('请填写有效的主机地址和端口 (1~65535)', 'warn');
+          return;
+        }
+        rpc('tcp_connect', { config: cfg }).catch(e => toast('连接失败: ' + e.message, 'error'));
       } else {
         const path = document.getElementById('device-select').value;
         if (!path) {
@@ -1758,6 +3618,325 @@
         };
         rpc('open_port', { device: { path }, config }).catch(e => toast('连接失败: ' + e.message, 'error'));
       }
+    }
+
+    // ---- 蓝牙 BLE ----
+
+    function setTransport(t) {
+      if (t === state.transport) return;
+      if (state.serialOpen) { toast('请先断开当前连接再切换传输方式', 'warn'); return; }
+      state.transport = t;
+      state.config = state.config || {};
+      state.config.connectionType = t;
+      syncActiveTransport();
+      updateTransportUI();
+      rpc('update_config', { connectionType: t }).catch(console.error);
+    }
+
+    function updateTransportUI() {
+      const t = state.transport;
+      document.querySelectorAll('#transport-toggle button').forEach(b => b.classList.toggle('active', b.dataset.transport === t));
+      document.getElementById('serial-params').style.display = t === 'serial' ? 'contents' : 'none';
+      document.getElementById('ble-params').style.display = t === 'ble' ? 'inline-flex' : 'none';
+      document.getElementById('tcp-params').style.display = t === 'tcp' ? 'inline-flex' : 'none';
+      if (t !== 'ble') document.getElementById('ble-uuid-row').style.display = 'none';
+      document.getElementById('auto-connect-label').textContent =
+        t === 'ble' ? '自动连接蓝牙' : t === 'tcp' ? '自动连接 TCP' : '自动打开串口';
+      fillTcpInputs();
+      updateConnectionUI();
+    }
+
+    // ---- TCP/IP ----
+
+    /** 按当前模式把配置回填到输入框（client / server 各自记住自己的地址端口） */
+    function fillTcpInputs() {
+      const c = state.config || {};
+      const mode = c.tcpMode === 'server' ? 'server' : 'client';
+      const isServer = mode === 'server';
+      document.getElementById('tcp-mode-select').value = mode;
+      document.getElementById('tcp-host').value = isServer ? (c.tcpBindHost || '0.0.0.0') : (c.tcpHost || '127.0.0.1');
+      document.getElementById('tcp-port').value = String(isServer ? (c.tcpListenPort || 8888) : (c.tcpPort || 8080));
+      document.getElementById('tcp-reconnect').checked = c.tcpReconnect !== false;
+      document.getElementById('tcp-host-label').textContent = isServer ? '监听地址' : '主机';
+      document.getElementById('tcp-host').placeholder = isServer ? '0.0.0.0' : '127.0.0.1';
+      document.getElementById('tcp-port').placeholder = isServer ? '8888' : '8080';
+      document.getElementById('tcp-reconnect-row').style.display = isServer ? 'none' : 'inline-flex';
+    }
+
+    /** 读取当前 TCP 表单（用于连接） */
+    function getTcpConfig() {
+      return {
+        mode: document.getElementById('tcp-mode-select').value === 'server' ? 'server' : 'client',
+        host: document.getElementById('tcp-host').value.trim(),
+        port: parseInt(document.getElementById('tcp-port').value, 10),
+        reconnect: document.getElementById('tcp-reconnect').checked,
+        reconnectInterval: 3000,
+      };
+    }
+
+    /** 表单变更 → 写回会话配置（自动保存） */
+    function syncTcpConfig() {
+      const cfg = getTcpConfig();
+      const patch = { tcpMode: cfg.mode, tcpReconnect: cfg.reconnect, tcpReconnectInterval: cfg.reconnectInterval };
+      const portValid = Number.isInteger(cfg.port) && cfg.port >= 1 && cfg.port <= 65535;
+      if (cfg.mode === 'server') {
+        patch.tcpBindHost = cfg.host;
+        if (portValid) patch.tcpListenPort = cfg.port;
+      } else {
+        patch.tcpHost = cfg.host;
+        if (portValid) patch.tcpPort = cfg.port;
+      }
+      state.config = Object.assign(state.config, patch);
+      rpc('update_config', patch).catch(console.error);
+    }
+
+    function getBleUuids() {
+      const v = id => document.getElementById(id).value.trim();
+      return { service: v('ble-service-uuid'), write: v('ble-write-uuid'), notify: v('ble-notify-uuid') };
+    }
+
+    function toggleBleUuidRow() {
+      const row = document.getElementById('ble-uuid-row');
+      row.style.display = row.style.display === 'none' ? 'flex' : 'none';
+    }
+
+    /**
+     * 展示设备实际暴露的服务 / 特征（含属性）与当前选中的写入、通知特征。
+     * 不同透传模块的串口通道 UUID 各不相同，自动识别不准时可直接在这里点选，
+     * 写入对应的 UUID 输入框后重新连接即可生效。
+     */
+    async function showBleInfo() {
+      let info;
+      try {
+        info = await rpc('ble_info');
+      } catch (e) {
+        toast('读取设备特征失败: ' + (e.message || e), 'error');
+        return;
+      }
+      if (!info || !info.services || !info.services.length) {
+        toast('尚未连接蓝牙设备', 'warn');
+        return;
+      }
+
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+
+      const modal = document.createElement('div');
+      modal.className = 'modal';
+      modal.style.maxWidth = '640px';
+      modal.style.width = '92%';
+
+      const title = document.createElement('h3');
+      title.textContent = `设备特征${info.device && info.device.name ? ' · ' + info.device.name : ''}`;
+      modal.appendChild(title);
+
+      const hint = document.createElement('div');
+      hint.style.cssText = 'font-size:11px;color:var(--text3);margin-bottom:6px';
+      hint.textContent = info.write
+        ? `当前：写入 ${info.write.uuid}（${info.write.properties.join('/') || '无属性'}）· 通知 ${info.notify ? info.notify.uuid : '无'}`
+        : '当前未建立收发通道';
+      modal.appendChild(hint);
+
+      const list = document.createElement('div');
+      list.style.cssText = 'max-height:360px;overflow:auto;margin-bottom:12px';
+      for (const svc of info.services) {
+        const svcTitle = document.createElement('div');
+        svcTitle.className = 'ble-svc-title';
+        svcTitle.textContent = '服务 ' + svc.uuid;
+        list.appendChild(svcTitle);
+
+        for (const c of svc.characteristics) {
+          const row = document.createElement('div');
+          row.className = 'ble-char-row';
+          if (info.write && info.write.uuid === c.uuid) row.classList.add('is-write');
+          else if (info.notify && info.notify.uuid === c.uuid) row.classList.add('is-notify');
+
+          const uuidEl = document.createElement('span');
+          uuidEl.className = 'ble-char-uuid';
+          uuidEl.textContent = c.uuid;
+          row.appendChild(uuidEl);
+
+          const propsEl = document.createElement('span');
+          propsEl.className = 'ble-char-props';
+          propsEl.textContent = (c.properties || []).join('/') || '无属性';
+          row.appendChild(propsEl);
+
+          const spacer = document.createElement('span');
+          spacer.style.flex = '1';
+          row.appendChild(spacer);
+
+          const mkBtn = (label, act, key) => {
+            const b = document.createElement('button');
+            b.className = 'btn btn-sm';
+            b.textContent = label;
+            b.onclick = () => {
+              document.getElementById(key).value = c.uuid;
+              rpc('update_config', { [key === 'ble-write-uuid' ? 'bleWriteUuid' : key === 'ble-notify-uuid' ? 'bleNotifyUuid' : 'bleServiceUuid']: c.uuid })
+                .catch(console.error);
+              toast('已设为' + act + '，断开后重新连接生效', 'success');
+            };
+            return b;
+          };
+          row.appendChild(mkBtn('设为写入', '写入特征', 'ble-write-uuid'));
+          if ((c.properties || []).some(p => p === 'notify' || p === 'indicate')) {
+            row.appendChild(mkBtn('设为通知', '通知特征', 'ble-notify-uuid'));
+          }
+          list.appendChild(row);
+        }
+      }
+      modal.appendChild(list);
+
+      const btnRow = document.createElement('div');
+      btnRow.className = 'btn-row';
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn';
+      closeBtn.textContent = '关闭';
+      closeBtn.onclick = () => overlay.remove();
+      btnRow.appendChild(closeBtn);
+      modal.appendChild(btnRow);
+
+      overlay.appendChild(modal);
+      overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+      document.body.appendChild(overlay);
+    }
+
+    function toggleBleScan() { state.bleScanning ? stopBleScan() : startBleScan(); }
+
+    async function startBleScan() {
+      if (state.bleScanning) return;
+      // 先置位：后端在 ble_scan_start 返回前就可能开始广播，
+      // 保证这些广播一律走「扫描中」的增量分支，且占位文案显示「搜索中…」
+      state.bleScanning = true;
+      state.bleDevices = [];
+      renderBleDevices();
+      updateConnectionUI();
+      setBleScanUI('scanning');
+      try {
+        await rpc('ble_scan_start');
+        state.bleScanTimer = setTimeout(() => stopBleScan(true), 10000);
+      } catch (e) {
+        state.bleScanning = false;
+        setBleScanUI('error', e.message);
+        renderBleDevices();
+      }
+    }
+
+    async function stopBleScan() {
+      clearTimeout(state.bleScanTimer); state.bleScanTimer = null;
+      try {
+        const res = await rpc('ble_scan_stop');
+        if (res && res.devices) state.bleDevices = res.devices;
+      } catch (e) { }
+      state.bleScanning = false;
+      setBleScanUI();
+      renderBleDevices();
+    }
+
+    function setBleScanUI(mode, errMsg) {
+      const btn = document.getElementById('ble-scan-btn');
+      const st = document.getElementById('ble-scan-status');
+      if (mode === 'scanning') {
+        btn.innerHTML = '⏹ 停止';
+        st.innerHTML = '<span class="status-dot green"></span> 搜索中…';
+      } else {
+        btn.innerHTML = '🔍 搜索';
+        if (mode === 'error') {
+          st.innerHTML = '<span style="color:var(--red)">⚠ ' + escHtml(errMsg || '搜索失败') + '</span>';
+        } else if (state.bleStatus && !state.bleStatus.available) {
+          st.textContent = '⚠ BLE 模块不可用';
+        } else {
+          const n = state.bleDevices.length;
+          st.textContent = n > 0 ? `发现 ${n} 台设备` : '未发现设备';
+        }
+      }
+    }
+
+    function upsertBleDevice(d) {
+      const idx = state.bleDevices.findIndex(x => x.id === d.id);
+      if (idx >= 0) {
+        state.bleDevices[idx] = d;
+        // 扫描中同一设备的重复广播（仅 RSSI 变化）完全不触碰 DOM，
+        // 避免用户展开下拉时哪怕 option 文案变化引起的重绘。
+        if (state.bleScanning) return;
+      } else {
+        state.bleDevices.push(d);
+      }
+      renderBleDevices();
+    }
+
+    /**
+     * 增量渲染 BLE 设备下拉：绝不重建 <select>。
+     * 扫描期间 noble 每个广播包都会推 ble_device（同设备反复出现、RSSI 变化），
+     * 若用 innerHTML 全量重建，用户展开的下拉会持续闪烁并丢失选中高亮。
+     * 策略：占位项只改文字；新设备 append 到末尾；已有项扫描中不改文案（避免 RSSI 跳动）；
+     * 扫描结束后才统一刷新文案并移除已消失的设备。
+     */
+    /**
+     * 保证「上次使用的蓝牙设备」始终出现在下拉列表里。
+     * 扫描结果只覆盖当前这一轮扫到的设备；重启后列表为空，
+     * 若不做回填，连接栏就变成空白，看起来像之前选好的设备丢了。
+     */
+    function ensureSavedBleOption() {
+      const sel = document.getElementById('ble-device-select');
+      const saved = state.config && state.config.lastBleDevice;
+      if (!sel || !saved || !saved.id) return;
+      let opt = [...sel.options].find(o => o.value === saved.id);
+      if (!opt) {
+        opt = document.createElement('option');
+        opt.value = saved.id;
+        opt.dataset.saved = '1';
+        sel.appendChild(opt);
+      }
+      const label = `${saved.name || '上次使用的设备'}（上次使用）`;
+      if (opt.textContent !== label) opt.textContent = label;
+      if (!sel.value) sel.value = saved.id;
+    }
+
+    function renderBleDevices() {
+      const sel = document.getElementById('ble-device-select');
+      const prev = sel.value;
+
+      // 1) 占位项常驻，只更新文字
+      const placeholderText = state.bleDevices.length === 0
+        ? (state.bleScanning ? '— 搜索中… —' : '— 未发现设备，点击搜索 —')
+        : '— 选择设备 —';
+      let placeholder = sel.options[0];
+      if (!placeholder || placeholder.value !== '') {
+        placeholder = document.createElement('option');
+        placeholder.value = '';
+        sel.insertBefore(placeholder, sel.firstChild || null);
+      }
+      if (placeholder.textContent !== placeholderText) placeholder.textContent = placeholderText;
+
+      // 2) 增量同步
+      const existing = new Map();
+      for (let i = 1; i < sel.options.length; i++) existing.set(sel.options[i].value, sel.options[i]);
+      const wanted = new Set(state.bleDevices.map(d => d.id));
+      for (const [id, opt] of existing) {
+        if (!wanted.has(id)) opt.remove();
+      }
+      for (const d of state.bleDevices) {
+        const label = d.name + (d.rssi !== undefined ? ` (${d.rssi} dBm)` : '');
+        let opt = existing.get(d.id);
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = d.id;
+          opt.textContent = label;
+          sel.appendChild(opt);          // ← 新设备追加到最后面
+        } else if (!state.bleScanning && opt.textContent !== label) {
+          opt.textContent = label;       // 扫描结束后静默刷新一次 RSSI 文案
+        }
+      }
+
+      // 3) 上次使用的设备：本轮没扫描到也要保留在列表里，
+      //    否则重启后连接栏会变成空白，看起来像「已选好的设备丢了」
+      // 4) 保持用户当前选择，只有选中项被移除时才回退；没有选中则回填上次使用的设备
+      if (prev && !wanted.has(prev)) sel.value = '';
+      ensureSavedBleOption();
+
+      // 5) 扫描进行中完全不重绘连接栏（按钮 disabled 只取决于选中值，新增设备不改变它）；
+      //    扫描开始/结束时才同步一次，避免高频广播让按钮和状态区跟着抖。
+      if (!state.bleScanning) updateConnectionUI();
     }
 
     // ============================================================
@@ -1858,6 +4037,13 @@
     // ============================================================
     // Event Listeners
     // ============================================================
+    // 标签条事件委托：整个生命周期只绑定一次
+    document.getElementById('tab-bar').addEventListener('click', (e) => {
+      const closeBtn = e.target.closest && e.target.closest('.tab-close');
+      if (closeBtn) { e.stopPropagation(); closeTab(closeBtn.dataset.tabId); return; }
+      const item = e.target.closest && e.target.closest('.tab-item');
+      if (item) activateTab(item.dataset.tabId);
+    });
     document.getElementById('device-select').addEventListener('change', function () {
       rpc('update_config', { lastDevicePath: this.value || null }).catch(console.error);
       updateConnectionUI();
@@ -1896,6 +4082,32 @@
       });
     });
 
+    // 传输层切换 + BLE / TCP 控件
+    document.querySelectorAll('#transport-toggle button').forEach(btn => {
+      btn.addEventListener('click', () => setTransport(btn.dataset.transport));
+    });
+    document.getElementById('ble-device-select').addEventListener('change', updateConnectionUI);
+    ['ble-service-uuid', 'ble-write-uuid', 'ble-notify-uuid'].forEach(id => {
+      document.getElementById(id).addEventListener('change', () => {
+        rpc('update_config', {
+          bleServiceUuid: document.getElementById('ble-service-uuid').value.trim(),
+          bleWriteUuid: document.getElementById('ble-write-uuid').value.trim(),
+          bleNotifyUuid: document.getElementById('ble-notify-uuid').value.trim(),
+        }).catch(console.error);
+      });
+    });
+    document.getElementById('tcp-mode-select').addEventListener('change', () => {
+      state.config.tcpMode = document.getElementById('tcp-mode-select').value;
+      fillTcpInputs();
+      syncTcpConfig();
+    });
+    ['tcp-host', 'tcp-port', 'tcp-reconnect'].forEach(id => {
+      document.getElementById(id).addEventListener('change', syncTcpConfig);
+    });
+    ['tcp-host', 'tcp-port'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateConnectionUI);
+    });
+
     // ============================================================
     // Keyboard Shortcuts
     // ============================================================
@@ -1908,6 +4120,11 @@
       if (mod && !shift && e.key === 's') { e.preventDefault(); rpc('save_session').then(() => toast('已保存', 'success')).catch(console.error); }
       if (mod && shift && e.key === 'P') { e.preventDefault(); togglePresetSidebar(); }
       if (mod && shift && e.key === 'S') { e.preventDefault(); toggleSessionSidebar(); }
+      if (mod && shift && e.key === 'E') { e.preventDefault(); toggleExpandAll(); }
+      if (mod && !shift && e.key.toLowerCase() === 'f') {
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') { e.preventDefault(); toggleTreeSearch(true); }
+      }
       if (mod && !shift && e.key >= '1' && e.key <= '9') {
         e.preventDefault();
         for (const g of state.presets || []) { const cmd = g.commands.find(c => c.hotkey === parseInt(e.key)); if (cmd) { sendPreset(cmd); break; } }
@@ -1920,11 +4137,77 @@
     function escHtml(s) { if (!s) return ''; return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
     function debounce(fn, ms) { let t; return function (...a) { clearTimeout(t); t = setTimeout(() => fn.apply(this, a), ms); }; }
 
+    /**
+     * 取一个传输层矢量图标（<use> 引用 #icon-sprite 中的 symbol）。
+     * kind: 'serial' | 'ble' | 'tcp' | 'file'。描边用 currentColor，
+     * 颜色由父元素的 color 决定，深浅主题下都能保持对比度。
+     */
+    function iconUse(kind, extraClass) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'ico' + (extraClass ? ' ' + extraClass : ''));
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS(NS, 'use');
+      use.setAttribute('href', '#ico-' + kind);
+      svg.appendChild(use);
+      return svg;
+    }
+
     // ============================================================
     // Startup
     // ============================================================
     connect();
     setInterval(refreshDevices, 3000);
+
+    // ============================================================
+    // 主题：浅色 / 深色 / 跟随系统（localStorage 持久化，无刷新切换）
+    // ============================================================
+    const THEME_KEY = 'serial_tool_theme';
+    const THEME_ORDER = ['light', 'dark', 'auto'];
+    const THEME_LABEL = { light: '浅色', dark: '深色', auto: '跟随系统' };
+    const THEME_ICON = { light: '☀', dark: '☾', auto: '◐' };
+
+    function systemPrefersDark() {
+      return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    }
+
+    function updateThemeButton() {
+      const btn = document.getElementById('theme-toggle');
+      if (!btn) return;
+      const mode = document.documentElement.dataset.themeMode || 'auto';
+      const isDark = document.documentElement.dataset.theme === 'dark';
+      btn.textContent = THEME_ICON[mode] || THEME_ICON.auto;
+      const tip = '主题：' + (THEME_LABEL[mode] || '跟随系统') + '（当前' + (isDark ? '深色' : '浅色') + '，点击切换）';
+      btn.title = tip;
+      btn.setAttribute('aria-label', tip);
+    }
+
+    function applyTheme(mode, notify) {
+      const m = THEME_ORDER.indexOf(mode) >= 0 ? mode : 'auto';
+      const isDark = m === 'dark' || (m === 'auto' && systemPrefersDark());
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+      document.documentElement.dataset.themeMode = m;
+      try { localStorage.setItem(THEME_KEY, m); } catch (e) {}
+      updateThemeButton();
+      if (notify) toast('主题已切换为「' + THEME_LABEL[m] + '」', '');
+    }
+
+    function cycleTheme() {
+      const cur = document.documentElement.dataset.themeMode || 'auto';
+      applyTheme(THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length], true);
+    }
+
+    try {
+      const themeMq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSystemThemeChange = function () {
+        if ((document.documentElement.dataset.themeMode || 'auto') === 'auto') applyTheme('auto', false);
+      };
+      if (themeMq.addEventListener) themeMq.addEventListener('change', onSystemThemeChange);
+      else if (themeMq.addListener) themeMq.addListener(onSystemThemeChange);
+    } catch (e) {}
+
+    updateThemeButton();
   </script>
 </body>
 

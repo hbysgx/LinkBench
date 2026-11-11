@@ -3,8 +3,9 @@
  * 会话保存到 ~/.serial_tool/sessions/<id>.json
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, rmSync } from "fs";
-import { join, basename, dirname, extname } from "path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, rmSync, copyFileSync, cpSync, unlinkSync } from "fs";
+import { join, basename, dirname, extname, sep } from "path";
+import { createHash } from "crypto";
 import { homedir } from "os";
 import type { AppConfigData } from "./app-config";
 import { createDefaultPresetGroups, type PresetGroup } from "./preset-store";
@@ -21,6 +22,55 @@ export interface TreeNode {
   filePath: string;          // absolute path on disk
   children: TreeNode[];
   expanded: boolean;
+  /** 会话保存的传输层类型 — 前端会话树据此显示图标（仅 kind === 'session'） */
+  connectionType?: "serial" | "ble" | "tcp";
+  /** TCP 模式，用于图标提示「客户端 / 服务端」 */
+  tcpMode?: "client" | "server";
+}
+
+/** 兼容旧会话文件：缺失或非法值一律按串口处理 */
+function nodeConnectionType(value: unknown): "serial" | "ble" | "tcp" {
+  return value === "ble" || value === "tcp" ? value : "serial";
+}
+
+function nodeTcpMode(value: unknown): "client" | "server" {
+  return value === "server" ? "server" : "client";
+}
+
+/**
+ * 移动文件/目录：优先用原子 rename；某些受管文件系统会禁止 rename
+ * （EPERM / 文件策略 prompt 拒绝），此时退化为「复制 + 删除」，语义等价。
+ * 回退过程中任一步失败都会移除新副本回滚，绝不静默留下半完成的重命名。
+ */
+function movePath(from: string, to: string): void {
+  const isDir = statSync(from).isDirectory();
+  try {
+    renameSync(from, to);
+    return;
+  } catch (renameErr) {
+    const reason = (renameErr as Error).message;
+    // 先探测删除权限：若连临时文件都删不掉，复制后必然删不掉原文件，
+    // 会在会话树里留下重复节点。此时直接报错，绝不复制。
+    const probe = join(dirname(from), `.__move_probe_${process.pid}_${Date.now()}`);
+    try {
+      writeFileSync(probe, "");
+      unlinkSync(probe);
+    } catch {
+      throw new Error(`文件操作失败: ${reason}（当前环境禁止移动/删除文件，请在系统终端启动 serialport-tool）`);
+    }
+    try {
+      if (isDir) cpSync(from, to, { recursive: true });
+      else copyFileSync(from, to);
+      if (isDir) rmSync(from, { recursive: true, force: true });
+      else unlinkSync(from);
+    } catch (copyErr) {
+      try {
+        if (isDir) rmSync(to, { recursive: true, force: true });
+        else unlinkSync(to);
+      } catch { /* 回滚失败时保留副本，避免丢数据 */ }
+      throw new Error(`文件操作失败: ${reason}；复制回退也失败: ${(copyErr as Error).message}`);
+    }
+  }
 }
 
 export interface LogEntry {
@@ -37,6 +87,18 @@ export interface SessionConfigSnapshot {
   parity: string;
   flowControl: string;
   lastDevicePath: string | null;
+  connectionType: string;
+  lastBleDevice: { id: string; name: string } | null;
+  bleServiceUuid: string;
+  bleWriteUuid: string;
+  bleNotifyUuid: string;
+  tcpMode: string;
+  tcpHost: string;
+  tcpPort: number;
+  tcpBindHost: string;
+  tcpListenPort: number;
+  tcpReconnect: boolean;
+  tcpReconnectInterval: number;
   presetPanelVisible: boolean;
   sessionPanelVisible: boolean;
   receiveDisplayMode: string;
@@ -70,11 +132,35 @@ function uuid(): string {
   });
 }
 
-const CONFIG_DIR = join(homedir(), ".serial_tool");
+/**
+ * 树节点 id 由磁盘路径确定性派生。
+ * buildTree() 每次都会重建整棵树，若使用随机 id，前端在广播到达前持有的 id
+ * 会立刻失效（例如单击会话触发 load_session 后马上按 Ctrl+C/Ctrl+V/Delete）。
+ * 固定 id 让节点在任何一次重建前后保持同一标识。
+ */
+function nodeId(filePath: string): string {
+  return "n-" + createHash("sha1").update(filePath).digest("hex").slice(0, 20);
+}
+
+// 数据目录：默认 ~/.serial_tool，测试可用 SERIAL_TOOL_DATA_DIR 隔离
+const CONFIG_DIR = process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), ".serial_tool");
 const TEMPLATE_FILE = join(CONFIG_DIR, "template.json");
+/** 自定义同级排序：{ 父目录绝对路径: [子项磁盘名(含扩展名)的有序列表] } */
+const ORDER_FILE = join(CONFIG_DIR, "tree-order.json");
+/** 删除撤销用的回收站：被删节点先移入此处，Ctrl+Z 可原路恢复 */
+const TRASH_DIR = join(CONFIG_DIR, ".trash");
+
+/** 一次删除操作的撤销记录 */
+export interface UndoEntry {
+  token: string;
+  label: string;
+  items: Array<{ trashPath: string; originalPath: string }>;
+}
 
 export class SessionStore {
   private baseURL: string;
+  /** 删除撤销栈，最近一次在末尾 */
+  private undoHistory: UndoEntry[] = [];
 
   constructor() {
     this.baseURL = join(CONFIG_DIR, "sessions");
@@ -98,10 +184,10 @@ export class SessionStore {
 
   /** 递归扫描构建树 */
   buildTree(): TreeNode[] {
-    return this._buildTree(this.baseURL);
+    return this._buildTree(this.baseURL, this._readOrder());
   }
 
-  private _buildTree(dir: string): TreeNode[] {
+  private _buildTree(dir: string, order: Record<string, string[]>): TreeNode[] {
     const nodes: TreeNode[] = [];
     let entries: string[];
     try {
@@ -121,11 +207,11 @@ export class SessionStore {
 
       if (st.isDirectory()) {
         const folder: TreeNode = {
-          id: uuid(),
+          id: nodeId(fullPath),
           name,
           kind: "folder",
           filePath: fullPath,
-          children: this._buildTree(fullPath),
+          children: this._buildTree(fullPath, order),
           expanded: true,
         };
         nodes.push(folder);
@@ -134,19 +220,21 @@ export class SessionStore {
         const parsed = this._parseFile(fullPath);
         if (parsed) {
           const session: TreeNode = {
-            id: uuid(),
+            id: nodeId(fullPath),
             name: basename(name, extname(name)),
             kind: "session",
             sessionId: parsed.id,
             filePath: fullPath,
             children: [],
             expanded: true,
+            connectionType: nodeConnectionType(parsed.config?.connectionType),
+            tcpMode: nodeTcpMode(parsed.config?.tcpMode),
           };
           nodes.push(session);
         } else {
           // 普通文件
           const file: TreeNode = {
-            id: uuid(),
+            id: nodeId(fullPath),
             name,
             kind: "file",
             filePath: fullPath,
@@ -157,10 +245,65 @@ export class SessionStore {
         }
       }
     }
-    return this.sortTree(nodes);
+    return this._applyOrder(dir, this.sortTree(nodes), order);
   }
 
-  /** 按类型和名称排序: 目录 -> 会话 -> 普通文件 */
+  // ---- 自定义同级排序 ----
+
+  private _readOrder(): Record<string, string[]> {
+    try {
+      const raw = JSON.parse(readFileSync(ORDER_FILE, "utf-8"));
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+    } catch {}
+    return {};
+  }
+
+  private _writeOrder(order: Record<string, string[]>): void {
+    try {
+      this.ensureDir();
+      writeFileSync(ORDER_FILE, JSON.stringify(order, null, 2), "utf-8");
+    } catch (e) {
+      console.error("[SessionStore] save tree order failed:", e);
+    }
+  }
+
+  /** 用自定义顺序覆盖默认排序；未记录的项保持默认相对位置并排在末尾 */
+  private _applyOrder(dir: string, nodes: TreeNode[], order: Record<string, string[]>): TreeNode[] {
+    const names = order[dir];
+    if (!Array.isArray(names) || names.length === 0) return nodes;
+    const rank = new Map<string, number>();
+    names.forEach((n, i) => { if (!rank.has(n)) rank.set(n, i); });
+    return [...nodes].sort((a, b) => {
+      const ra = rank.get(basename(a.filePath)) ?? Number.MAX_SAFE_INTEGER;
+      const rb = rank.get(basename(b.filePath)) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }
+
+  /** 保存某个父目录下子项的显示顺序（传磁盘名，含扩展名） */
+  setTreeOrder(parentDir: string | null, names: string[]): void {
+    const dir = parentDir || this.baseURL;
+    if (!dir.startsWith(this.baseURL)) return;
+    const order = this._readOrder();
+    order[dir] = names;
+    this._writeOrder(order);
+  }
+
+  /** 排序方法：删除/重命名节点后同步清理 order 中的陈旧项 */
+  private _syncOrder(): void {
+    const order = this._readOrder();
+    let changed = false;
+    for (const dir of Object.keys(order)) {
+      if (!existsSync(dir)) { delete order[dir]; changed = true; continue; }
+      let existing: string[];
+      try { existing = readdirSync(dir); } catch { continue; }
+      const kept = order[dir].filter((n) => existing.includes(n));
+      if (kept.length !== order[dir].length) { order[dir] = kept; changed = true; }
+    }
+    if (changed) this._writeOrder(order);
+  }
+
+  /** 按类型排序在目录内的索引（用于拖放插入位置计算，前端可覆盖） */
   sortTree(tree: TreeNode[]): TreeNode[] {
     const kindOrder: Record<NodeKind, number> = { folder: 0, session: 1, file: 2 };
     for (const node of tree) {
@@ -249,13 +392,15 @@ export class SessionStore {
     this._writeFile(filePath, data);
 
     const node: TreeNode = {
-      id: uuid(),
+      id: nodeId(filePath),
       name: displayName,
       kind: "session",
       sessionId,
       filePath,
       children: [],
       expanded: true,
+      connectionType: nodeConnectionType(config.connectionType),
+      tcpMode: nodeTcpMode(config.tcpMode),
     };
 
     if (parentId) {
@@ -286,7 +431,7 @@ export class SessionStore {
     mkdirSync(dirPath, { recursive: true });
 
     const node: TreeNode = {
-      id: uuid(),
+      id: nodeId(dirPath),
       name: basename(dirPath),
       kind: "folder",
       filePath: dirPath,
@@ -326,6 +471,18 @@ export class SessionStore {
     config.parity = (s.parity as any) ?? config.parity;
     config.flowControl = (s.flowControl as any) ?? config.flowControl;
     config.lastDevicePath = s.lastDevicePath ?? null;
+    config.connectionType = s.connectionType === "ble" || s.connectionType === "tcp" ? s.connectionType : "serial";
+    config.lastBleDevice = s.lastBleDevice ?? null;
+    config.bleServiceUuid = s.bleServiceUuid ?? "";
+    config.bleWriteUuid = s.bleWriteUuid ?? "";
+    config.bleNotifyUuid = s.bleNotifyUuid ?? "";
+    config.tcpMode = s.tcpMode === "server" ? "server" : "client";
+    config.tcpHost = s.tcpHost ?? "127.0.0.1";
+    config.tcpPort = s.tcpPort ?? 8080;
+    config.tcpBindHost = s.tcpBindHost ?? "0.0.0.0";
+    config.tcpListenPort = s.tcpListenPort ?? 8888;
+    config.tcpReconnect = s.tcpReconnect ?? true;
+    config.tcpReconnectInterval = s.tcpReconnectInterval ?? 3000;
     config.presetPanelVisible = s.presetPanelVisible ?? true;
     config.sessionPanelVisible = s.sessionPanelVisible ?? true;
     config.receiveDisplayMode = (s.receiveDisplayMode as any) ?? "text";
@@ -368,21 +525,152 @@ export class SessionStore {
 
   // ---- 删除 ----
 
+  /** 删除单个节点（保留给旧调用方；实际走回收站以便撤销） */
   deleteNode(node: TreeNode, tree: TreeNode[]): TreeNode[] {
-    // 递归删除目录
-    if (node.kind === "folder") {
-      try { rmSync(node.filePath, { recursive: true, force: true }); } catch {}
-    } else {
-      try { rmSync(node.filePath); } catch {}
+    return this.deleteNodes([node], tree).tree;
+  }
+
+  /**
+   * 批量删除：把节点移入回收站而不是直接抹掉，支持 Ctrl+Z 原路恢复。
+   * 若同时选中了一个目录及其后代，只保留最外层目录。
+   */
+  deleteNodes(nodes: TreeNode[], tree: TreeNode[]): { tree: TreeNode[]; undoToken: string | null } {
+    const valid = this._topLevelNodes(nodes).filter((n) => n.filePath.startsWith(this.baseURL));
+    if (valid.length === 0) return { tree, undoToken: null };
+
+    const token = `${Date.now()}-${uuid().slice(0, 8)}`;
+    const items: UndoEntry["items"] = [];
+    for (const node of valid) {
+      const relative = node.filePath.slice(this.baseURL.length).replace(/^[/\\]+/, "");
+      const trashPath = join(TRASH_DIR, token, relative);
+      try {
+        mkdirSync(dirname(trashPath), { recursive: true });
+        movePath(node.filePath, trashPath);
+        items.push({ trashPath, originalPath: node.filePath });
+      } catch (e) {
+        console.error("[SessionStore] move to trash failed:", e);
+      }
     }
-    return this.sortTree(this._removeFromTree(tree, node.id));
+    if (items.length === 0) return { tree, undoToken: null };
+
+    const label = valid.length === 1 ? `删除「${valid[0].name}」` : `删除 ${valid.length} 项`;
+    this.undoHistory.push({ token, label, items });
+    if (this.undoHistory.length > 20) this.undoHistory.shift();
+
+    let next = tree;
+    for (const node of valid) next = this._removeFromTree(next, node.id);
+    this._syncOrder();
+    return { tree: this.sortTree(next), undoToken: token };
+  }
+
+  private _topLevelNodes(nodes: TreeNode[]): TreeNode[] {
+    const folders = nodes.filter((n) => n.kind === "folder");
+    return nodes.filter((n) => !folders.some((f) => f !== n && n.filePath.startsWith(f.filePath + sep)));
+  }
+
+  get undoLabel(): string | null {
+    return this.undoHistory.length ? this.undoHistory[this.undoHistory.length - 1].label : null;
+  }
+
+  /** 撤销最近一次删除，返回是否成功 */
+  undoLastDelete(): boolean {
+    const entry = this.undoHistory.pop();
+    if (!entry) return false;
+    // 路径短的先恢复，保证父目录先于子项
+    const sorted = [...entry.items].sort((a, b) => a.originalPath.length - b.originalPath.length);
+    let ok = true;
+    for (const item of sorted) {
+      try {
+        mkdirSync(dirname(item.originalPath), { recursive: true });
+        movePath(item.trashPath, item.originalPath);
+      } catch (e) {
+        console.error("[SessionStore] undo delete failed:", e);
+        ok = false;
+      }
+    }
+    try { rmSync(join(TRASH_DIR, entry.token), { recursive: true, force: true }); } catch {}
+    return ok;
+  }
+
+  /** 复制节点到目标目录（同目录自动加「副本」）；复制会话会生成全新 id */
+  copyNode(node: TreeNode, targetId: string | null, tree: TreeNode[]): { node: TreeNode | null; tree: TreeNode[] } {
+    const target = targetId ? this.findNode(tree, targetId) : null;
+    const destDir = target && target.kind === "folder" ? target.filePath : this.baseURL;
+    const destPath = this._uniquePath(destDir, basename(node.filePath));
+
+    try {
+      mkdirSync(destDir, { recursive: true });
+      if (node.kind === "folder") {
+        cpSync(node.filePath, destPath, { recursive: true });
+        this._rewriteCopiedSessions(destPath);
+      } else {
+        copyFileSync(node.filePath, destPath);
+        if (node.kind === "session") {
+          const data = this._readFile(destPath);
+          if (data) {
+            data.id = uuid();
+            data.name = basename(destPath, extname(destPath));
+            data.createdAt = new Date().toISOString();
+            data.updatedAt = data.createdAt;
+            this._writeFile(destPath, data);
+          }
+        }
+      }
+    } catch (e) {
+      console.error("[SessionStore] copy failed:", e);
+      return { node: null, tree };
+    }
+
+    const diskName = basename(destPath);
+    const newNode: TreeNode = {
+      id: nodeId(destPath),
+      name: node.kind === "folder" || node.kind === "file" ? diskName : basename(diskName, extname(diskName)),
+      kind: node.kind,
+      filePath: destPath,
+      children: [],
+      expanded: true,
+      connectionType: node.connectionType,
+      tcpMode: node.tcpMode,
+    };
+    return { node: newNode, tree };
+  }
+
+  private _uniquePath(dir: string, diskName: string): string {
+    const first = join(dir, diskName);
+    if (!existsSync(first)) return first;
+    const ext = extname(diskName);
+    const stem = ext ? diskName.slice(0, -ext.length) : diskName;
+    let i = 2;
+    const build = (n: number) => `${stem} 副本${n > 2 ? " " + n : ""}${ext}`;
+    while (existsSync(join(dir, build(i)))) i++;
+    return join(dir, build(i));
+  }
+
+  /** 目录复制后，递归重写其中所有会话文件的 id / name，避免与源会话冲突 */
+  private _rewriteCopiedSessions(dir: string): void {
+    let entries: string[];
+    try { entries = readdirSync(dir); } catch { return; }
+    for (const name of entries) {
+      const p = join(dir, name);
+      let st;
+      try { st = statSync(p); } catch { continue; }
+      if (st.isDirectory()) { this._rewriteCopiedSessions(p); continue; }
+      if (!name.endsWith(".json")) continue;
+      const data = this._readFile(p);
+      if (!data) continue;
+      data.id = uuid();
+      data.name = basename(name, ".json");
+      data.createdAt = new Date().toISOString();
+      data.updatedAt = data.createdAt;
+      this._writeFile(p, data);
+    }
   }
 
   // ---- 重命名 ----
 
   renameNode(node: TreeNode, newName: string, tree: TreeNode[]): TreeNode[] {
     const trimmed = newName.trim();
-    if (!trimmed) return tree;
+    if (!trimmed) throw new Error("名称不能为空");
 
     const parentDir = dirname(node.filePath);
     let newPath: string;
@@ -393,10 +681,12 @@ export class SessionStore {
       newPath = join(parentDir, ext ? `${trimmed}${ext}` : trimmed);
     }
 
-    try { renameSync(node.filePath, newPath); } catch (e) {
-      console.error("[SessionStore] rename failed:", e);
-      return tree;
-    }
+    if (newPath === node.filePath) return tree;
+    // renameSync 在目标已存在时会静默覆盖，必须先拦下，避免丢掉另一个会话/目录
+    if (existsSync(newPath)) throw new Error(`名称「${trimmed}」已被占用，请换一个名称`);
+
+    // 失败一律冒泡到 RPC 层，避免前端把失败误当成「无效果」
+    movePath(node.filePath, newPath);
 
     // 更新 JSON 中的 name
     if (node.kind === "session") {
@@ -415,6 +705,7 @@ export class SessionStore {
 
     node.name = trimmed;
     node.filePath = newPath;
+    this._syncOrder();
     return this.sortTree(tree);
   }
 
@@ -429,7 +720,7 @@ export class SessionStore {
     const destDir = target?.filePath ?? this.baseURL;
     const destPath = join(destDir, basename(node.filePath));
 
-    try { renameSync(node.filePath, destPath); } catch (e) {
+    try { movePath(node.filePath, destPath); } catch (e) {
       console.error("[SessionStore] move failed:", e);
       return tree;
     }
@@ -445,6 +736,7 @@ export class SessionStore {
     } else {
       tree.push(node);
     }
+    this._syncOrder();
     return this.sortTree(tree);
   }
 
@@ -476,6 +768,18 @@ export class SessionStore {
       parity: config.parity,
       flowControl: config.flowControl,
       lastDevicePath: config.lastDevicePath,
+      connectionType: config.connectionType,
+      lastBleDevice: config.lastBleDevice,
+      bleServiceUuid: config.bleServiceUuid,
+      bleWriteUuid: config.bleWriteUuid,
+      bleNotifyUuid: config.bleNotifyUuid,
+      tcpMode: config.tcpMode,
+      tcpHost: config.tcpHost,
+      tcpPort: config.tcpPort,
+      tcpBindHost: config.tcpBindHost,
+      tcpListenPort: config.tcpListenPort,
+      tcpReconnect: config.tcpReconnect,
+      tcpReconnectInterval: config.tcpReconnectInterval,
       presetPanelVisible: config.presetPanelVisible,
       sessionPanelVisible: config.sessionPanelVisible,
       receiveDisplayMode: config.receiveDisplayMode,

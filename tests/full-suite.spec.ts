@@ -15,23 +15,25 @@
  * 10. Toast 通知
  * 11. 边界 & 健壮性
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 // ---- 工具 ----
-async function ensureSession(page, name = 'AutoSession') {
-  await page.waitForTimeout(600);
-  if (await page.locator('#connection-bar').isVisible().catch(() => false)) return;
-  await page.locator('#empty-state button:has-text("新建会话")').click();
-  const input = page.locator('#session-tree input[type="text"]');
-  await expect(input).toBeVisible({ timeout: 3000 });
-  await input.fill(name);
-  await input.press('Enter');
-  await page.waitForTimeout(2000);
-  await expect(page.locator('#connection-bar')).toBeVisible({ timeout: 5000 });
+/** 确保指定名称的会话存在并已加载（不再假设页面是空状态） */
+async function ensureSession(page: Page, name = 'AutoSession') {
+  await page.waitForTimeout(500);
+  const rows = page.locator('#session-tree .tree-row[data-path]').filter({ hasText: name });
+  if (await rows.count() === 0) {
+    await page.evaluate((n) => (globalThis as any).rpc('new_session', { name: n, parentId: null }), name);
+    await expect(rows.first()).toBeVisible({ timeout: 5000 });
+  }
+  if (!(await page.locator('#connection-bar').isVisible().catch(() => false))) {
+    await rows.first().click();
+    await expect(page.locator('#connection-bar')).toBeVisible({ timeout: 5000 });
+  }
 }
 
 /** 等待内联输入出现、填写、回车，并等待 RPC 完成 */
-async function inlineCreate(page, name) {
+async function inlineCreate(page: Page, name: string) {
   const input = page.locator('#session-tree input[type="text"]');
   await expect(input).toBeVisible({ timeout: 3000 });
   await input.fill(name);
@@ -78,9 +80,9 @@ test.describe('页面加载', () => {
 // 2. 会话管理树
 // ==========================================
 test.describe('会话树 — 内联新建', () => {
-  test('空状态按钮 → 内联输入 → 会话创建并自动加载', async ({ page }) => {
+  test('侧栏按钮 → 内联输入 → 会话创建并自动加载', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#empty-state button:has-text("新建会话")').click();
+    await page.locator('#session-sidebar button[title="新建会话"]').click();
     await inlineCreate(page, 'Session1');
 
     await expect(page.locator('#session-tree')).toContainText('Session1');
@@ -90,9 +92,9 @@ test.describe('会话树 — 内联新建', () => {
     await expect(page.locator('#send-area')).toBeVisible();
   });
 
-  test('Escape 取消新建 → 回到空状态', async ({ page }) => {
+  test('Escape 取消新建 → 不留下幽灵节点', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#empty-state button:has-text("新建会话")').click();
+    await page.locator('#session-sidebar button[title="新建会话"]').click();
     const input = page.locator('#session-tree input[type="text"]');
     await input.fill('ShouldVanish');
     await input.press('Escape');
@@ -161,15 +163,16 @@ test.describe('会话树 — 内联新建', () => {
 });
 
 test.describe('会话树 — 重命名', () => {
-  test('双击进入内联重命名 → Enter 提交', async ({ page }) => {
+  test('F2 进入内联重命名 → Enter 提交', async ({ page }) => {
     await page.goto('/');
     await ensureSession(page, 'OldName');
 
     const row = page.locator('.tree-row:has-text("OldName")');
-    await row.dblclick();
+    await row.click();
+    await page.keyboard.press('F2');
     await page.waitForTimeout(200);
 
-    const input = row.locator('input[type="text"]');
+    const input = page.locator('#session-tree input[type="text"]');
     await expect(input).toBeVisible({ timeout: 2000 });
     await input.fill('NewName');
     await input.press('Enter');
@@ -189,7 +192,7 @@ test.describe('会话树 — 重命名', () => {
     await page.locator('.ctx-item:has-text("重命名")').click();
     await page.waitForTimeout(200);
 
-    const input = row.locator('input[type="text"]');
+    const input = page.locator('#session-tree input[type="text"]');
     await input.fill('RenamedViaMenu');
     await input.press('Enter');
     await page.waitForTimeout(500);
@@ -202,11 +205,13 @@ test.describe('会话树 — 重命名', () => {
     await ensureSession(page, 'KeepName');
 
     const row = page.locator('.tree-row:has-text("KeepName")');
-    await row.dblclick();
+    await row.click();
+    await page.keyboard.press('F2');
     await page.waitForTimeout(200);
 
-    await row.locator('input[type="text"]').fill('Discard');
-    await row.locator('input[type="text"]').press('Escape');
+    const input = page.locator('#session-tree input[type="text"]');
+    await input.fill('Discard');
+    await input.press('Escape');
     await page.waitForTimeout(300);
 
     await expect(page.locator('#session-tree')).toContainText('KeepName');
@@ -218,13 +223,21 @@ test.describe('会话树 — 删除', () => {
   test('右键删除会话', async ({ page }) => {
     await page.goto('/');
     await ensureSession(page, 'DeleteMe');
+    // ensureSession 可能复用了已有会话，这里确保目标名称的会话确实存在
+    if (await page.locator('.tree-row:has-text("DeleteMe")').count() === 0) {
+      await page.locator('#session-sidebar button[title="新建会话"]').click();
+      const input = page.locator('#session-tree input[type="text"]');
+      await input.fill('DeleteMe');
+      await input.press('Enter');
+      await page.waitForTimeout(1200);
+    }
 
     const row = page.locator('.tree-row:has-text("DeleteMe")');
     await row.click({ button: 'right' });
     await page.waitForTimeout(200);
 
-    page.once('dialog', async d => await d.accept());
     await page.locator('.ctx-item.danger:has-text("删除")').click();
+    await page.locator('#dialog-confirm').click();
     await page.waitForTimeout(500);
 
     await expect(page.locator('#session-tree')).not.toContainText('DeleteMe');
@@ -239,8 +252,8 @@ test.describe('会话树 — 删除', () => {
     await row.click({ button: 'right' });
     await page.waitForTimeout(200);
 
-    page.once('dialog', async d => await d.accept());
     await page.locator('.ctx-item.danger:has-text("删除")').click();
+    await page.locator('#dialog-confirm').click();
     await page.waitForTimeout(500);
 
     await expect(page.locator('#session-tree')).not.toContainText('ToDelete');
@@ -298,8 +311,9 @@ test.describe('预设管理', () => {
   });
 
   test('新建分组', async ({ page }) => {
-    page.once('dialog', async d => await d.accept('我的分组'));
     await page.locator('#preset-panel button[title="新建分组"]').click();
+    await page.locator('#dialog-input').fill('我的分组');
+    await page.locator('#dialog-confirm').click();
     await page.waitForTimeout(800);
     await expect(page.locator('#preset-list')).toContainText('我的分组');
   });
@@ -359,10 +373,123 @@ test.describe('预设管理', () => {
     await page.waitForTimeout(500);
     await expect(page.locator('#toast')).toContainText(/请先连接|串口/);
   });
+
+  test('批量导入预设 (JSON) - 追加模式 + 默认值', async ({ page }) => {
+    await page.locator('#preset-panel button[title="批量导入预设 (JSON)"]').click();
+    await page.waitForTimeout(300);
+    const m = page.locator('.modal-overlay');
+    await expect(m).toBeVisible();
+    // 打开时默认填入当前预设的 JSON 模板
+    await expect(m.locator('#import-json')).toHaveValue(/"AT"/);
+    // 追加模式导入自定义 JSON（含缺省字段和无效条目）
+    await m.locator('#import-replace').uncheck();
+    const json = JSON.stringify([
+      { name: '导入测试组', commands: [
+        { name: '导入指令A', payload: 'AA BB', displayMode: 'hex', hotkey: null, appendNewline: false },
+        { name: '导入指令B', payload: 'hello' },           // 缺省字段取默认
+        { name: '', payload: 'AA' },                       // 无效 → 跳过
+      ]},
+      { name: '' },                                        // 无效分组 → 跳过
+    ]);
+    await m.locator('#import-json').fill(json);
+    await m.locator('#import-save-btn').click();
+    await page.waitForTimeout(800);
+    await expect(page.locator('#preset-list')).toContainText('导入测试组');
+    await expect(page.locator('#preset-list')).toContainText('导入指令A');
+    await expect(page.locator('#toast')).toContainText(/已导入 1 个分组、2 条指令/);
+    await expect(page.locator('#toast')).toContainText(/跳过 2/);
+    // 清理：右键删除导入的分组，恢复原状
+    await page.locator('.preset-group-header', { hasText: '导入测试组' }).click({ button: 'right' });
+    await page.locator('#dialog-confirm').click();
+    await page.waitForTimeout(800);
+    await expect(page.locator('#preset-list')).not.toContainText('导入测试组');
+  });
+
+  test('导入弹窗恢复默认模板 + 非法 JSON 提示', async ({ page }) => {
+    await page.locator('#preset-panel button[title="批量导入预设 (JSON)"]').click();
+    await page.waitForTimeout(300);
+    const m = page.locator('.modal-overlay');
+    // 非法 JSON → 解析失败提示，弹窗不关
+    await m.locator('#import-json').fill('{broken');
+    await m.locator('#import-save-btn').click();
+    await page.waitForTimeout(300);
+    await expect(m).toBeAttached();
+    await expect(page.locator('#toast')).toContainText(/JSON 解析失败/);
+    // 恢复默认模板 → 填入服务端默认数据
+    await m.locator('#import-template-btn').click();
+    await page.waitForTimeout(500);
+    await expect(m.locator('#import-json')).toHaveValue(/"Modbus"/);
+    await expect(m.locator('#import-json')).toHaveValue(/AT\+CSQ/);
+    await m.locator('button:has-text("取消")').click();
+    await page.waitForTimeout(300);
+    await expect(page.locator('.modal-overlay')).not.toBeAttached();
+  });
 });
 
 // ==========================================
-// 4. 连接设置
+// 4. 蓝牙 BLE
+// ==========================================
+test.describe('蓝牙 BLE', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
+    await ensureSession(page, 'BleTest');
+  });
+
+  test('传输层切换: 串口参数与 BLE 控件互斥显示', async ({ page }) => {
+    // 确保从串口模式开始 (上次测试可能停留在 BLE 模式)
+    await page.locator('#transport-toggle button[data-transport="serial"]').click();
+    await page.waitForTimeout(400);
+    await expect(page.locator('#baudrate-select')).toBeVisible();
+    await expect(page.locator('#ble-device-select')).toBeHidden();
+    await page.locator('#transport-toggle button[data-transport="ble"]').click();
+    await page.waitForTimeout(400);
+    await expect(page.locator('#baudrate-select')).toBeHidden();
+    await expect(page.locator('#ble-device-select')).toBeVisible();
+    await expect(page.locator('#auto-connect-label')).toHaveText('自动连接蓝牙');
+    await expect(page.locator('#connect-btn')).toBeDisabled(); // 未选设备不可连接
+    // 切回串口，恢复原状
+    await page.locator('#transport-toggle button[data-transport="serial"]').click();
+    await page.waitForTimeout(400);
+    await expect(page.locator('#baudrate-select')).toBeVisible();
+    await expect(page.locator('#auto-connect-label')).toHaveText('自动打开串口');
+  });
+
+  test('BLE UUID 设置行展开并持久化', async ({ page }) => {
+    await page.locator('#transport-toggle button[data-transport="ble"]').click();
+    await page.waitForTimeout(400);
+    await expect(page.locator('#ble-uuid-row')).toBeHidden();
+    await page.locator('#ble-uuid-btn').click();
+    await expect(page.locator('#ble-uuid-row')).toBeVisible();
+    await page.locator('#ble-service-uuid').fill('0000ffe0-0000-1000-8000-00805f9b34fb');
+    await page.locator('#ble-service-uuid').dispatchEvent('change');
+    await page.waitForTimeout(500);
+    // 重载页面 → 配置应保留
+    await page.reload();
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#ble-device-select')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#ble-service-uuid')).toHaveValue('0000ffe0-0000-1000-8000-00805f9b34fb');
+    // 清理：清空 UUID 并切回串口
+    await page.locator('#ble-uuid-btn').click();
+    await page.locator('#ble-service-uuid').fill('');
+    await page.locator('#ble-service-uuid').dispatchEvent('change');
+    await page.waitForTimeout(400);
+    await page.locator('#transport-toggle button[data-transport="serial"]').click();
+    await page.waitForTimeout(400);
+  });
+
+  test('BLE 搜索: 状态反馈正常 (搜索中或明确报错)', async ({ page }) => {
+    await page.locator('#transport-toggle button[data-transport="ble"]').click();
+    await page.waitForTimeout(400);
+    await page.locator('#ble-scan-btn').click();
+    await page.waitForTimeout(4000);
+    const status = (await page.locator('#ble-scan-status').textContent()) || '';
+    // 无硬件环境下也要给出明确反馈：搜索中 / 发现 N 台 / 未发现 / ⚠ 错误
+    expect(status).toMatch(/搜索中|未发现|发现 \d+ 台|⚠/);
+  });
+});
+
+// ==========================================
+// 5. 连接设置
 // ==========================================
 test.describe('连接设置', () => {
   test.beforeEach(async ({ page }) => {
@@ -717,8 +844,8 @@ test.describe('边界 & 健壮性', () => {
 
   test('快速连续创建多个会话不崩溃', async ({ page }) => {
     await page.goto('/');
-    // 第一个用空状态按钮
-    await page.locator('#empty-state button:has-text("新建会话")').click();
+    // 统一使用侧栏按钮，不依赖空状态
+    await page.locator('#session-sidebar button[title="新建会话"]').click();
     await inlineCreate(page, 'Batch0');
     // 后续用侧栏按钮
     for (let i = 1; i < 3; i++) {

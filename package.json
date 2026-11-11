@@ -1,6 +1,6 @@
 {
   "name": "serialport-tool",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "串口调试助手 Web 版 - 基于 Node.js + serialport，浏览器端操作串口",
   "type": "module",
   "main": "dist/index.js",
@@ -16,6 +16,11 @@
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --target node18 --out-dir dist --clean --no-config && mkdir -p dist/public && cp src/public/index.html dist/public/index.html",
+    "prebuild": "npm run check:ui",
+    "check:ui": "node scripts/check-no-native-dialogs.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
+    "clean:test-data": "node scripts/clean-test-data.mjs",
+    "clean:test-data:apply": "node scripts/clean-test-data.mjs --apply",
     "start": "node --import tsx src/index.ts",
     "dev": "node --import tsx --watch src/index.ts",
     "test": "npx playwright test",
@@ -44,6 +49,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@stoprocent/noble": "^2.8.0",
     "serialport": "^13.0.0",
     "ws": "^8.21.0"
   },

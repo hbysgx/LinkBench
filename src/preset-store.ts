@@ -32,7 +32,8 @@ function uuid(): string {
   });
 }
 
-const CONFIG_DIR = join(homedir(), ".serial_tool");
+// 数据目录：默认 ~/.serial_tool，测试可用 SERIAL_TOOL_DATA_DIR 隔离
+const CONFIG_DIR = process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), ".serial_tool");
 const PRESETS_FILE = join(CONFIG_DIR, "presets.json");
 
 export function createDefaultPresetGroups(): PresetGroup[] {
@@ -146,4 +147,59 @@ export class PresetStore {
     }
     return null;
   }
+
+  /**
+   * 批量导入分组和指令（JSON 导入）
+   * - replace=true 覆盖现有全部分组，false 追加到现有分组之后
+   * - 缺少的字段取默认值；无效的分组/指令跳过并计数
+   * - 结构非法（非数组）时抛错
+   */
+  importGroups(input: unknown, replace: boolean): ImportResult {
+    if (!Array.isArray(input)) {
+      throw new Error("导入内容必须是分组数组，例如 [{\"name\":\"AT\",\"commands\":[...]}]");
+    }
+    let commandCount = 0;
+    let skipped = 0;
+    const imported: PresetGroup[] = [];
+    for (const raw of input) {
+      const item = raw as Partial<PresetGroup>;
+      if (!item || typeof item !== "object" || typeof item.name !== "string" || !item.name.trim()) {
+        skipped++;
+        continue;
+      }
+      const group: PresetGroup = { id: uuid(), name: item.name.trim(), commands: [] };
+      const cmds = Array.isArray(item.commands) ? item.commands : [];
+      for (const rawCmd of cmds) {
+        const c = rawCmd as Partial<PresetCommand>;
+        const valid =
+          c && typeof c === "object" &&
+          typeof c.name === "string" && c.name.trim() &&
+          typeof c.payload === "string" && c.payload.trim();
+        if (!valid) {
+          skipped++;
+          continue;
+        }
+        const hotkey = Number.isInteger(c.hotkey) && c.hotkey! >= 1 && c.hotkey! <= 9 ? (c.hotkey as number) : null;
+        group.commands.push({
+          id: uuid(),
+          name: c.name!.trim(),
+          payload: c.payload!,
+          displayMode: String(c.displayMode).toLowerCase() === "hex" ? "hex" : "ascii",
+          hotkey,
+          appendNewline: c.appendNewline === true,
+        });
+        commandCount++;
+      }
+      imported.push(group);
+    }
+    this.groups = replace ? imported : [...this.groups, ...imported];
+    this.save();
+    return { groupCount: imported.length, commandCount, skipped };
+  }
+}
+
+export interface ImportResult {
+  groupCount: number;
+  commandCount: number;
+  skipped: number;
 }
