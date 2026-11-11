@@ -70,6 +70,7 @@
       --warn-soft: #fff7ed;
       --warn-border: #f3d8b8;
       --live-halo: rgba(42, 115, 78, .22);
+      --rx-flash-halo: rgba(42, 115, 78, .55);
 
       /* 组件专用 */
       --active-row: #f2f5fc;
@@ -141,6 +142,7 @@
       --warn-soft: #2e2618;
       --warn-border: #5c4a2a;
       --live-halo: rgba(99, 210, 155, .24);
+      --rx-flash-halo: rgba(99, 210, 155, .6);
 
       --active-row: #202a40;
       --dot-idle: #6b7688;
@@ -717,6 +719,17 @@
 
     .status-dot.gray {
       background: var(--dot-idle);
+    }
+
+    /* 收到 RX 数据时绿灯闪烁：连接栏状态灯 / 页签圆点 / 树上绿点共用。
+       类由 JS 在每次数据到达时重触发（移除 → reflow → 加回），动画结束类保留。 */
+    @keyframes rx-blink {
+      0%   { box-shadow: 0 0 0 0 transparent; }
+      35%  { box-shadow: 0 0 0 3px var(--rx-flash-halo), 0 0 10px 2px var(--rx-flash-halo); }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+    .rx-flash {
+      animation: rx-blink .55s ease-out 1;
     }
 
     #ble-scan-status .status-dot.green {
@@ -2055,6 +2068,33 @@
         || null;
     }
 
+    // ---- RX 绿灯闪烁 ----
+    // tabId -> 上次闪烁时间戳：高频数据流时限流，避免动画每条都重触发
+    const rxFlashAt = new Map();
+
+    /** 收到 RX 数据时闪烁该 tab 的连接绿灯：树上绿点 + 页签圆点，活动 tab 再加连接栏状态灯 */
+    function flashRxIndicators(tabId) {
+      const tab = getTab(tabId);
+      if (!tab || !tabConnState(tab).live) return;   // 未连接不闪
+      const now = Date.now();
+      if (now - (rxFlashAt.get(tabId) || 0) < 150) return;
+      rxFlashAt.set(tabId, now);
+      const selectors = [
+        `#session-tree .tree-row[data-id="${tabId}"] .tree-badge.tree-live`,
+        `#tab-bar .tab-item[data-tab-id="${tabId}"] .tab-dot`,
+      ];
+      if (isActiveTab(tabId)) {
+        selectors.push('#conn-status .status-dot.green', '#tcp-status .status-dot.green');
+      }
+      for (const sel of selectors) {
+        for (const el of document.querySelectorAll(sel)) {
+          el.classList.remove('rx-flash');
+          void el.offsetWidth;   // 强制 reflow，让连续数据也能重新触发动画
+          el.classList.add('rx-flash');
+        }
+      }
+    }
+
     /** 把某个 tab 的会话级字段覆盖回投影 state（含全局 UI 偏好回填） */
     function projectTabToState(tab) {
       for (const f of TAB_FIELDS) state[f] = tab[f];
@@ -2152,6 +2192,7 @@
     function removeTabLocal(tabId) {
       const idx = state.tabs.findIndex(t => t.tabId === tabId);
       if (idx < 0) return;
+      rxFlashAt.delete(tabId);
       const wasActive = tabId === state.activeTabId;
       state.tabs.splice(idx, 1);
       if (wasActive) {
@@ -2267,6 +2308,7 @@
           if (!tab) break;
           tab.logEntries.push(msg.entry);
           if (tab.logEntries.length > 5000) tab.logEntries = tab.logEntries.slice(-5000);
+          if (msg.entry && msg.entry.direction === 'RX') flashRxIndicators(msg.tabId);
           if (isActiveTab(msg.tabId)) {
             state.logEntries = tab.logEntries;
             if (document.getElementById('receive-area').style.display !== 'none') renderLogs();
