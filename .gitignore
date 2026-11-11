@@ -4,3 +4,4 @@ bun.lockb
 .DS_Store
 test-results/
 .claude/settings.local.json
+playwright-report/
