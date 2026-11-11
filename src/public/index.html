@@ -2029,6 +2029,32 @@
     function routeTab(msg) { return msg.tabId ? getTab(msg.tabId) : null; }
     function isActiveTab(tabId) { return !!tabId && tabId === state.activeTabId; }
 
+    /**
+     * 单个 tab 的连接态。串口 / BLE / TCP 都在连上时广播 serial_opened，
+     * 所以 serialOpen 是通用标记；TCP 服务端还要看 listening（监听不等于已连客户端）。
+     * 树与页签都读这一处，避免出现「页签亮着、树里看不到」的不一致。
+     */
+    function tabConnState(tab) {
+      if (!tab) return { live: false, label: '' };
+      const s = tab.tcpStatus || {};
+      if (s.listening) {
+        const n = Number(s.clientCount) || 0;
+        return { live: true, label: n ? `监听中 · ${n} 个客户端` : '监听中' };
+      }
+      if (tab.serialOpen) return { live: true, label: '已连接' };
+      if (s.connected) return { live: true, label: '已连接' };
+      if (s.reconnecting) return { live: false, label: '重连中' };
+      return { live: false, label: '' };
+    }
+
+    /** 某个会话节点对应的 tab（同一会话只会开一个 tab） */
+    function tabForNode(node) {
+      if (!node) return null;
+      return state.tabs.find(t => t.tabId === node.id)
+        || state.tabs.find(t => !!t.activeFilePath && t.activeFilePath === node.filePath)
+        || null;
+    }
+
     /** 把某个 tab 的会话级字段覆盖回投影 state（含全局 UI 偏好回填） */
     function projectTabToState(tab) {
       for (const f of TAB_FIELDS) state[f] = tab[f];
@@ -2134,6 +2160,7 @@
         else resetToEmptyState();
       } else {
         renderTabBar();
+        safeRenderTree();   // 关掉后台 tab 后，树上的连接绿点要跟着消失
       }
     }
 
@@ -2189,10 +2216,11 @@
         name.textContent = tab.name || '会话';
         item.appendChild(name);
 
-        if (tab.serialOpen) {
+        const conn = tabConnState(tab);
+        if (conn.live) {
           const dot = document.createElement('span');
           dot.className = 'tab-dot';
-          dot.title = '已连接';
+          dot.title = conn.label;
           item.appendChild(dot);
         }
 
@@ -2322,8 +2350,10 @@
           tab.serialOpen = true; tab.serialDevice = msg.device; tab.serialError = null;
           if (isActiveTab(msg.tabId)) {
             state.serialOpen = tab.serialOpen; state.serialDevice = tab.serialDevice; state.serialError = tab.serialError;
-            updateConnectionUI(); safeRenderTree(); renderTabBar();
+            updateConnectionUI();
           }
+          // 非活动 tab 连上也要在页签与树里亮起来
+          renderTabBar(); safeRenderTree();
           break;
         }
         case 'serial_closed': {
@@ -2332,8 +2362,9 @@
           tab.serialOpen = false; tab.serialDevice = null;
           if (isActiveTab(msg.tabId)) {
             state.serialOpen = tab.serialOpen; state.serialDevice = tab.serialDevice;
-            updateConnectionUI(); safeRenderTree(); renderTabBar();
+            updateConnectionUI();
           }
+          renderTabBar(); safeRenderTree();
           break;
         }
         case 'serial_error': {
@@ -2349,7 +2380,9 @@
           const tab = routeTab(msg);
           if (!tab) break;
           tab.tcpStatus = msg.status || tab.tcpStatus;
-          if (isActiveTab(msg.tabId)) { state.tcpStatus = tab.tcpStatus; updateConnectionUI(); renderTabBar(); }
+          if (isActiveTab(msg.tabId)) { state.tcpStatus = tab.tcpStatus; updateConnectionUI(); }
+          // 监听状态 / 客户端数变化同样要反映到后台 tab 的页签与树
+          renderTabBar(); safeRenderTree();
           break;
         }
         case 'tab_closed':
@@ -2844,13 +2877,22 @@
           kindTag.title = kindLabel;
           div.appendChild(kindTag);
         }
-        if (isActive) {
-          const live = isSession && state.serialOpen;
+        // 连接标记：任何 tab 连上都要在树里亮，不能只看当前 tab 的投影 state.serialOpen
+        const rowTab = isSession ? tabForNode(node) : null;
+        const conn = rowTab ? tabConnState(rowTab) : { live: false, label: '' };
+        if (isActive || conn.live) {
           const badge = document.createElement('span');
-          badge.className = live ? 'tree-badge tree-live' : 'tree-badge';
-          badge.textContent = live ? '' : '●';
-          badge.title = live ? '已连接' : '当前会话';
-          if (live) badge.setAttribute('aria-label', '已连接');
+          if (conn.live) {
+            badge.className = 'tree-badge tree-live';
+            badge.textContent = '';
+            const where = rowTab && rowTab.tabId !== state.activeTabId ? '（其他页签）' : '';
+            badge.title = conn.label + where;
+            badge.setAttribute('aria-label', conn.label);
+          } else {
+            badge.className = 'tree-badge';
+            badge.textContent = '●';
+            badge.title = '当前会话';
+          }
           div.appendChild(badge);
         }
 

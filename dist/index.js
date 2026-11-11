@@ -2366,6 +2366,12 @@ async function handleMessage(ws, msg) {
         }
         if (globalChanged) appConfig.save();
         if (node && ctx.loaded) sessionStore.saveSession(node, ctx.config, ctx.presets, ctx.logEntries);
+        if (node && (patch.connectionType !== void 0 || patch.tcpMode !== void 0)) {
+          const ct = ctx.config.connectionType === "ble" || ctx.config.connectionType === "tcp" ? ctx.config.connectionType : "serial";
+          node.connectionType = ct;
+          node.tcpMode = ctx.config.tcpMode === "server" ? "server" : "client";
+          broadcast({ type: "tree_updated", tree: currentTree });
+        }
         broadcast({ type: "config_updated", tabId: ctx.tabId, config: ctx.config });
         result = { success: true };
         break;

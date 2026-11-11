@@ -1,7 +1,17 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+/** tabs 版启动是空状态（无会话），先建一个会话让连接栏可见 */
+async function ensureSession(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => typeof (window as any).rpc === 'function', { timeout: 10000 });
+  if (await page.locator('#connection-bar').isVisible().catch(() => false)) return;
+  const created = await page.evaluate(() => (window as any).rpc('new_session', { name: 'BleToolbarTest' }));
+  await page.evaluate((n) => (window as any).openTab((window as any).findNode(n.node.id)), created);
+  await expect(page.locator('#connection-bar')).toBeVisible({ timeout: 8000 });
+}
 
 test('BLE 搜索按钮文字不折行，纯图标按钮保持 26px 方块', async ({ page }) => {
-  await page.goto('/');
+  await ensureSession(page);
   await page.locator('[data-transport="ble"]').click();
 
   const scan = page.locator('#ble-scan-btn');

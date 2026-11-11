@@ -573,6 +573,18 @@ async function handleMessage(ws: any, msg: WSMessage): Promise<void> {
         }
         if (globalChanged) appConfig.save();
         if (node && ctx.loaded) sessionStore.saveSession(node, ctx.config, ctx.presets, ctx.logEntries);
+
+        // 传输类型 / TCP 模式直接显示在树节点上（图标 + COM/BLE/TCP 标签）。
+        // saveSession 只写磁盘，currentTree 缓存里的节点不会自己变；
+        // 页面刷新时 initial_state 带回的是这棵缓存树，会读到旧类型。
+        if (node && (patch.connectionType !== undefined || patch.tcpMode !== undefined)) {
+          const ct = ctx.config.connectionType === "ble" || ctx.config.connectionType === "tcp"
+            ? ctx.config.connectionType : "serial";
+          node.connectionType = ct;
+          node.tcpMode = ctx.config.tcpMode === "server" ? "server" : "client";
+          broadcast({ type: "tree_updated", tree: currentTree });
+        }
+
         broadcast({ type: "config_updated", tabId: ctx.tabId, config: ctx.config });
         result = { success: true };
         break;
