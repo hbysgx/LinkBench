@@ -297,7 +297,7 @@ serialport-tool/
 - 根因三条：① 前端 `renderBleDevices()` 只渲染本轮扫描结果、从不读 `config.lastBleDevice`，进程重启后下拉为空——**数据一直在会话 JSON 里，只是没人读**；② 临时验证脚本把 id 字符串传给 `openTab(node)`，函数签名要节点对象，静默 return 后紧接的 `update_config` 落到当时活动的真实会话；③ Playwright 复用真实 8765 + 数据目录写死 `~/.serial_tool`。
 - 处理：新增 `ensureSavedBleOption()` 把保存的设备以「名称（上次使用）」回填下拉；`openTab` 改 async 返回 promise；`app-config` / `preset-store` / `session-store` 支持 `SERIAL_TOOL_DATA_DIR`；Playwright 改 8799 + `/tmp/serial_tool_playwright` + `reuseExistingServer: false`；后端 `update_config` 在 `!ctx.loaded` 时先 `loadSession` 再叠 patch。
 - 补充：`delete_nodes` 是「进回收站」语义，脚本收尾必须自己清 `.trash`，否则会反复出现「清完又有脏数据」。硬件 e2e 收尾已加自清（只删「目录内全部是 `E2E_HW_*` 且含本次时间戳」的条目）。
-- 教训：**任何自动化脚本都要先确认自己写的是哪个数据目录**；`MOUNT`/环境变量隔离比事后清理可靠。
+- 教训：**任何自动化脚本都要先确认自己写的是哪个数据目录**；用环境变量做目录隔离，比事后清理可靠。
 
 **macOS 蓝牙权限（沙箱限制）**
 
