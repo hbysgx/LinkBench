@@ -2032,7 +2032,7 @@
         activeSessionId: null, activeFilePath: null,
         serialOpen: false, serialDevice: null, serialError: null,
         transport: 'serial',
-        tcpStatus: { mode: 'client', host: '', port: 0, listening: false, connected: false, clientCount: 0, reconnecting: false, reconnectAttempts: 0 },
+        tcpStatus: freshTcpStatus(),
       };
     }
 
@@ -2041,6 +2041,44 @@
     /** 会话级广播路由：无 tabId 或 tab 不存在则丢弃，绝不写入投影 state */
     function routeTab(msg) { return msg.tabId ? getTab(msg.tabId) : null; }
     function isActiveTab(tabId) { return !!tabId && tabId === state.activeTabId; }
+
+    function freshTcpStatus() {
+      return { mode: 'client', host: '', port: 0, listening: false, connected: false, clientCount: 0, reconnecting: false, reconnectAttempts: 0 };
+    }
+
+    /**
+     * 服务重启 / ws 断线重连后，前端 tab 上的「已连接」是上一次连接的残留：
+     * 后端 TabContext 已重建，连接其实早断了。继续显示绿灯会让人以为还能发数据，
+     * 一点发送就报「串口未打开」——状态与提示自相矛盾。
+     *
+     * 这里在每次收到 initial_state（含重连）时，逐个 tab 回后端 open_tab 核对真实状态：
+     * 先按「断开」显示，再用后端返回值覆盖；连接仍然存活（短暂断线）时会被正确恢复。
+     */
+    let resyncingTabs = false;
+    async function resyncTabs() {
+      if (resyncingTabs) return;
+      resyncingTabs = true;
+      const ids = state.tabs.map(t => t.tabId);
+      try {
+        for (const id of ids) {
+          const tab = getTab(id);
+          if (!tab) continue;
+          tab.serialOpen = false; tab.serialDevice = null;
+          tab.tcpStatus = freshTcpStatus();
+          renderTabBar(); safeRenderTree();
+          try {
+            const res = await rpc('open_tab', { tabId: id, nodeId: id });
+            const alive = getTab(id);
+            if (alive && res && !res.error) mergeTabResult(alive, res);
+          } catch { /* 单个 tab 失败不影响其它 */ }
+        }
+      } finally {
+        resyncingTabs = false;
+        const act = activeTab();
+        if (act) { projectTabToState(act); applyState(); }
+        renderTabBar(); safeRenderTree();
+      }
+    }
 
     /**
      * 单个 tab 的连接态。串口 / BLE / TCP 都在连上时广播 serial_opened，
@@ -2296,8 +2334,11 @@
           state.bleStatus = msg.bleStatus || state.bleStatus;
           defaultTabTemplate = { config: msg.config || {}, presets: msg.presets || [] };
           applyState();
-          // 启动时自动把首个会话打开为一个标签页
-          if (state.tabs.length === 0 && state.tree.length > 0) {
+          if (state.tabs.length > 0) {
+            // 重连：已有 tab 的连接状态必须回后端核对，否则会一直显示假的「已连接」
+            resyncTabs();
+          } else if (state.tree.length > 0) {
+            // 启动时自动把首个会话打开为一个标签页
             const first = findFirstSession(state.tree);
             if (first) loadSession(first.id);
           }
@@ -3528,9 +3569,28 @@
       overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
     }
 
+    /**
+     * 发送失败时兜底：后端说「未打开 / 未连接」，而界面还显示已连接 —— 说明状态过期
+     * （典型场景：服务重启后前端没重新核对连接）。这里立刻回后端同步一次，
+     * 让用户看到的灯和真实连接一致，而不是反复点发送都只弹错。
+     * @returns 是否已按状态过期处理
+     */
+    function handleSendFailure(err) {
+      const text = String(err || '');
+      if (/未打开|未连接|未持有/.test(text)) {
+        resyncTabs();
+        toast('连接已断开（服务可能重启过），已同步连接状态，请重新连接后再发送', 'error');
+        return true;
+      }
+      return false;
+    }
+
     function sendPreset(cmd) {
-      if (!state.serialOpen) { toast('请先连接串口', 'warn'); return; }
-      rpc('send_preset', { command: cmd }).catch(console.error);
+      const conn = tabConnState(activeTab());
+      if (!conn.live) { toast('请先连接设备', 'warn'); return; }
+      rpc('send_preset', { command: cmd })
+        .then(res => { if (res && res.error && !handleSendFailure(res.error)) toast(res.error, 'error'); })
+        .catch(e => { if (!handleSendFailure(e.message)) toast('发送失败: ' + e.message, 'error'); });
     }
 
     // ============================================================
@@ -4038,8 +4098,8 @@
       const appendNewline = document.getElementById('send-crlf').checked;
       const localEcho = document.getElementById('local-echo').checked;
       rpc('send_data', { text, mode, appendNewline, localEcho }).then(res => {
-        if (res && res.error) toast(res.error, 'error');
-      }).catch(console.error);
+        if (res && res.error && !handleSendFailure(res.error)) toast(res.error, 'error');
+      }).catch(e => { if (!handleSendFailure(e.message)) toast('发送失败: ' + e.message, 'error'); });
     }
 
     // ============================================================
