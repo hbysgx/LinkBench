@@ -11,7 +11,10 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let loginApproval = NSButton(title: "在系统设置中允许", target: nil, action: nil)
     private let autoOpenBrowser = NSButton(checkboxWithTitle: "启动后自动打开浏览器", target: nil, action: nil)
     private let githubButton = NSButton(title: "GitHub", target: nil, action: nil)
-    private let githubURL = URL(string: "https://github.com/hbysgx/serialport-tool")!
+    private let githubURL = URL(string: "https://github.com/hbysgx/LinkBench")!
+    private let serviceButton = NSButton(title: "重新安装", target: nil, action: nil)
+    private let serviceStatusLabel = NSTextField(wrappingLabelWithString: "")
+    private let serviceStore = LinkBenchService()
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let portPreference = "WebServerPort"
     private let browserPreference = "OpenBrowserOnLaunch"
@@ -27,6 +30,19 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private var outputBuffer = Data()
     private var activePort: Int?
     private var pending = false
+    private var serviceBusy = false
+    private var runningService: LinkBenchService.Installation?
+    private var serviceChange: ServiceChange?
+    private var restoringService = false
+    private var startupTimeout: DispatchWorkItem?
+
+    private struct ServiceChange {
+        let next: LinkBenchService.Installation
+        let previous: LinkBenchService.Installation?
+        let replacing: LinkBenchService.Installation?
+        let port: Int
+        let updating: Bool
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)
@@ -35,10 +51,8 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         configureInterface()
         applyDefaultLoginItem()
         refreshLoginItem()
-        let savedPort = UserDefaults.standard.integer(forKey: portPreference)
-        let port = (1...65535).contains(savedPort) ? savedPort : 8765
-        portField.stringValue = String(port)
-        startServer(port: port)
+        portField.stringValue = String(savedPort)
+        startServer(port: savedPort)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -46,6 +60,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        startupTimeout?.cancel()
         serverOutput?.readabilityHandler = nil
         try? serverInput?.close()
         if let process, process.isRunning {
@@ -94,7 +109,13 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             githubButton.imagePosition = .imageOnly
         }
 
+        serviceButton.target = self
+        serviceButton.action = #selector(installOrUpdateService)
+        serviceButton.toolTip = "安装 LinkBench 服务或检查服务更新"
+
         let contentWidth = popoverWidth - 2 * popoverInset
+        serviceStatusLabel.preferredMaxLayoutWidth = contentWidth
+        serviceStatusLabel.isHidden = true
         errorLabel.textColor = .systemRed
         errorLabel.preferredMaxLayoutWidth = contentWidth
         errorLabel.isHidden = true
@@ -107,7 +128,9 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         actions.distribution = .equalSpacing
         actions.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
 
-        let settings = NSStackView(views: [actions, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel])
+        let settings = NSStackView(views: [
+            actions, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel, serviceStatusLabel, serviceButton
+        ])
         settings.orientation = .vertical
         settings.alignment = .leading
         settings.spacing = 10
@@ -125,6 +148,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             settings.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor),
             settings.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor),
             errorLabel.widthAnchor.constraint(equalToConstant: contentWidth),
+            serviceStatusLabel.widthAnchor.constraint(equalToConstant: contentWidth),
             controller.view.widthAnchor.constraint(equalToConstant: popoverWidth),
         ])
         popover.behavior = .transient
@@ -154,7 +178,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             showError("请输入 1–65535 之间的整数端口")
             return
         }
-        guard !pending else { return }
+        guard !pending, !serviceBusy else { return }
         guard let serverInput else {
             startServer(port: port)
             return
@@ -243,16 +267,72 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func startServer(port: Int) {
-        guard let resources = Bundle.main.resourceURL else {
-            showError("找不到应用资源")
+    private var savedPort: Int {
+        let port = UserDefaults.standard.integer(forKey: portPreference)
+        return (1...65535).contains(port) ? port : 8765
+    }
+
+    @objc private func installOrUpdateService() {
+        guard !pending, !serviceBusy else { return }
+        serviceBusy = true
+        setPending(false)
+        let currentVersion = activePort != nil && process?.isRunning == true ? runningService?.version : nil
+        showServiceStatus(currentVersion == nil ? "正在安装服务…" : "正在检查服务更新…")
+
+        let store = serviceStore
+        Task { @MainActor in
+            do {
+                let plan = try await Task.detached(priority: .userInitiated) { try await store.prepare(runningVersion: currentVersion) }.value
+                switch plan {
+                case let .current(version):
+                    finishServiceChange("服务已是最新版本 \(version)")
+                case let .install(next, replacing):
+                    let updating = currentVersion != nil || replacing != nil
+                    showServiceStatus(updating ? "正在启动新版服务…" : "正在启动已安装的服务…")
+                    let port = activePort ?? savedPort
+                    serviceChange = ServiceChange(
+                        next: next, previous: runningService, replacing: replacing, port: port, updating: updating
+                    )
+                    setPending(true)
+                    if let process, process.isRunning {
+                        process.terminate()
+                    } else {
+                        startServer(port: port, using: next)
+                    }
+                }
+            } catch {
+                NSLog("LinkBench service install: %@", error.localizedDescription)
+                let message = (error as? LinkBenchService.InstallError)?.errorDescription
+                    ?? "服务安装或更新失败，请检查网络和本地存储后重试"
+                finishServiceChange(message, isError: true)
+            }
+        }
+    }
+
+    private func finishServiceChange(_ message: String, isError: Bool = false) {
+        serviceBusy = false
+        setPending(pending)
+        showServiceStatus(message, isError: isError)
+    }
+
+    private func showServiceStatus(_ message: String, isError: Bool = false) {
+        serviceStatusLabel.stringValue = message
+        serviceStatusLabel.textColor = isError ? .systemRed : .secondaryLabelColor
+        serviceStatusLabel.isHidden = false
+        resizePopover()
+    }
+
+    private func startServer(port: Int, using requestedService: LinkBenchService.Installation? = nil) {
+        guard let service = requestedService ?? serviceStore.installed ?? serviceStore.bundled else {
+            setPending(false)
+            showError("找不到本地服务，请点击「重新安装」")
             return
         }
 
         let child = Process()
-        child.executableURL = resources.appendingPathComponent("node")
-        child.arguments = [resources.appendingPathComponent("dist/index.js").path]
-        child.currentDirectoryURL = resources
+        child.executableURL = service.directory.appendingPathComponent("node")
+        child.arguments = [service.directory.appendingPathComponent("dist/index.js").path]
+        child.currentDirectoryURL = service.directory
         var environment = ProcessInfo.processInfo.environment
         environment["LINKBENCH_DESKTOP"] = "1"
         environment["SERIAL_TOOL_PORT"] = String(port)
@@ -268,6 +348,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         }
 
         process = child
+        runningService = service
         serverInput = input.fileHandleForWriting
         serverOutput = output.fileHandleForReading
         outputBuffer.removeAll()
@@ -287,6 +368,12 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         setPending(true)
         do {
             try child.run()
+            let timeout = DispatchWorkItem { [weak self, weak child] in
+                guard let self, let child, self.process === child, child.isRunning else { return }
+                child.terminate()
+            }
+            startupTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: timeout)
         } catch {
             serverStopped(child)
         }
@@ -294,12 +381,39 @@ final class LinkBench: NSObject, NSApplicationDelegate {
 
     private func serverStopped(_ child: Process) {
         guard process === child else { return }
+        startupTimeout?.cancel()
+        startupTimeout = nil
         serverOutput?.readabilityHandler = nil
         serverOutput = nil
         serverInput = nil
         process = nil
         activePort = nil
+
+        let stoppedService = runningService
+        runningService = nil
+        if let change = serviceChange {
+            if stoppedService?.id == change.next.id {
+                serviceChange = nil
+                serviceStore.discard(change.next)
+                if let previous = change.previous ?? serviceStore.installed ?? serviceStore.bundled {
+                    restoringService = true
+                    showServiceStatus("新服务启动失败，正在恢复原服务", isError: true)
+                    startServer(port: change.port, using: previous)
+                } else {
+                    setPending(false)
+                    finishServiceChange("服务启动失败，请重试", isError: true)
+                }
+            } else {
+                startServer(port: change.port, using: change.next)
+            }
+            return
+        }
+
         setPending(false)
+        if restoringService {
+            restoringService = false
+            finishServiceChange("新服务启动失败，原服务也未能启动", isError: true)
+        }
         showError("本地服务已停止，保存端口可重新启动")
     }
 
@@ -313,13 +427,32 @@ final class LinkBench: NSObject, NSApplicationDelegate {
                   let reply = try? JSONDecoder().decode(ServerReply.self, from: Data(line.dropFirst(prefix.count).utf8)) else {
                 continue
             }
+            startupTimeout?.cancel()
+            startupTimeout = nil
+            if let change = serviceChange, runningService?.id == change.next.id, reply.error != nil {
+                if let process, process.isRunning { process.terminate() }
+                return
+            }
             if let port = reply.port {
                 activePort = port
                 portField.stringValue = String(port)
                 UserDefaults.standard.set(port, forKey: portPreference)
+                if let change = serviceChange, runningService?.id == change.next.id {
+                    serviceStore.complete(change.next, replacing: change.replacing)
+                    serviceChange = nil
+                    let action = change.updating ? "更新" : "安装"
+                    finishServiceChange("服务\(action)完成 · \(change.next.version)")
+                }
             }
             setPending(false)
             showError(reply.error)
+            if restoringService {
+                restoringService = false
+                let message = reply.port == nil
+                    ? "新服务启动失败，原服务也未能启动"
+                    : "新服务启动失败，已恢复原服务"
+                finishServiceChange(message, isError: true)
+            }
             if reply.port != nil && openBrowserWhenReady {
                 openBrowserWhenReady = false
                 openBrowser()
@@ -329,9 +462,10 @@ final class LinkBench: NSObject, NSApplicationDelegate {
 
     private func setPending(_ value: Bool) {
         pending = value
-        portField.isEnabled = !value
-        saveButton.isEnabled = !value
+        portField.isEnabled = !value && !serviceBusy
+        saveButton.isEnabled = !value && !serviceBusy
         openButton.isEnabled = !value && activePort != nil
+        serviceButton.isEnabled = !value && !serviceBusy
     }
 
     private func showError(_ message: String?) {
@@ -351,7 +485,12 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     }
 }
 
-let app = NSApplication.shared
-let delegate = LinkBench()
-app.delegate = delegate
-app.run()
+@main
+enum LinkBenchApplication {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = LinkBench()
+        app.delegate = delegate
+        app.run()
+    }
+}

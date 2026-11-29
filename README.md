@@ -2,7 +2,7 @@
 
 > 在浏览器中调试串口、蓝牙 BLE 和 TCP，统一管理会话、收发数据与日志。
 
-![node](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js) ![license](https://img.shields.io/badge/license-MIT-green) ![npm](https://img.shields.io/npm/v/serialport-tool)
+![node](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js) ![license](https://img.shields.io/badge/license-MIT-green)
 
 ![screenshot](asserts/serialport-tool.jpg)
 
@@ -28,7 +28,11 @@ npm run build:macos
 
 两个启动选项默认开启。手动关闭后，应用会记住设置。右键点击菜单栏图标可退出。
 
-### 作为 npm 全局命令
+设置底部的「重新安装」管理当前服务端口上的 LinkBench 后端，默认端口为 `8765`。服务未运行时可安装和启动，服务已运行时会检查 GitHub Releases。找到新版本后，应用校验安装包并在原端口重启，启动失败时尝试恢复原服务。会话数据使用 `~/.serial_tool`。
+
+后端版本记录在 `desktop/service-version.txt`。把版本号上调并推送到 `main` 后，GitHub Actions 会分别为 Intel 和 Apple Silicon 构建服务安装包，并发布同版本的服务 Release。
+
+### 安装 npm 上的旧版
 
 ```bash
 # 全局安装
@@ -44,8 +48,8 @@ serialport-tool
 
 ```bash
 # 克隆并安装依赖
-git clone https://github.com/hbysgx/serialport-tool.git
-cd serialport-tool
+git clone https://github.com/hbysgx/LinkBench.git
+cd LinkBench
 npm install
 
 # 启动（终端打印地址，浏览器自动打开）
@@ -253,7 +257,7 @@ sudo usermod -a -G dialout $(whoami)
 ## 📁 工程结构
 
 ```
-serialport-tool/
+LinkBench/
 ├── bin/
 │   └── cli.js                    # CLI 入口 (npm bin)
 ├── asserts/
@@ -375,7 +379,7 @@ npm pack --dry-run
 npm whoami
 
 # 查看包名/版本是否已存在
-npm view serialport-tool version
+npm view linkbench version
 ```
 
 `npm pack --dry-run` 应只包含运行所需文件，例如 `dist/`、`bin/`、`README.md`、`LICENSE` 和 `package.json`。

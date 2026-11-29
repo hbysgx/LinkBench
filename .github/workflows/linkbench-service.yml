@@ -1,0 +1,65 @@
+name: Publish LinkBench service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - desktop/service-version.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linkbench-service-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: service-${{ matrix.arch }}
+          path: artifacts/LinkBench-service-macOS-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: service-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish service release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(cat desktop/service-version.txt)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="service-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            exit 0
+          fi
+          gh release create "$tag" artifacts/LinkBench-service-macOS-*.zip \
+            --target "$GITHUB_SHA" --title "LinkBench Service $version" \
+            --notes "LinkBench service for macOS (Intel and Apple Silicon)."

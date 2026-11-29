@@ -1,5 +1,5 @@
 {
-  "name": "serialport-tool",
+  "name": "linkbench",
   "version": "1.1.0",
   "description": "链路调试台（LinkBench）- 串口、蓝牙 BLE 与 TCP 调试工具",
   "type": "module",
@@ -43,11 +43,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hbysgx/serialport-tool.git"
+    "url": "git+https://github.com/hbysgx/LinkBench.git"
   },
-  "homepage": "https://github.com/hbysgx/serialport-tool#readme",
+  "homepage": "https://github.com/hbysgx/LinkBench#readme",
   "bugs": {
-    "url": "https://github.com/hbysgx/serialport-tool/issues"
+    "url": "https://github.com/hbysgx/LinkBench/issues"
   },
   "license": "MIT",
   "dependencies": {
