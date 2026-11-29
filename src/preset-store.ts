@@ -1,11 +1,11 @@
 /**
  * 预设指令管理
- * 持久化到 ~/.serial_tool/presets.json
+ * 持久化到 ~/.linkbench/presets.json
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
-import { homedir } from "os";
+import { dataDir as CONFIG_DIR } from "./data-directory";
 
 // ---- 模型 ----
 
@@ -32,8 +32,6 @@ function uuid(): string {
   });
 }
 
-// 数据目录：默认 ~/.serial_tool，测试可用 SERIAL_TOOL_DATA_DIR 隔离
-const CONFIG_DIR = process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), ".serial_tool");
 const PRESETS_FILE = join(CONFIG_DIR, "presets.json");
 
 export function createDefaultPresetGroups(): PresetGroup[] {

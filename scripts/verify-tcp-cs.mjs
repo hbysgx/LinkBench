@@ -5,7 +5,7 @@
  * 这里跑的是用户真实用法——**同一个应用里两个 tab**，一个做服务端监听、一个做客户端连接，
  * 数据在两个 tab 之间真实穿越，逐步截图并生成 HTML 报告。
  *
- * 隔离：自起一个实例（独立端口 8770 + 临时数据目录），不碰 ~/.serial_tool 与用户的 8765。
+ * 隔离：自起一个实例（独立端口 8770 + 临时数据目录），不碰 ~/.linkbench 与用户的 8765。
  *
  * 运行：node scripts/verify-tcp-cs.mjs
  * 环境变量：TCP_CS_PORT（默认 8770）、TCP_CS_OUT（默认 /tmp/serial_tcp_cs_e2e）
@@ -47,9 +47,9 @@ const server = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
   cwd: process.cwd(),
   env: {
     ...process.env,
-    SERIAL_TOOL_PORT: String(PORT),
-    SERIAL_TOOL_DATA_DIR: DATA_DIR,
-    SERIAL_TOOL_NO_OPEN_BROWSER: "1",
+    LINKBENCH_PORT: String(PORT),
+    LINKBENCH_DATA_DIR: DATA_DIR,
+    LINKBENCH_NO_OPEN_BROWSER: "1",
     HTTP_PROXY: "", HTTPS_PROXY: "", http_proxy: "", https_proxy: "",
   },
   stdio: "ignore",

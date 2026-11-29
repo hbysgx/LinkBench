@@ -213,19 +213,16 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         let directory: URL
         if let workDirectory {
             directory = workDirectory
-        } else if let configured = ProcessInfo.processInfo.environment["SERIAL_TOOL_DATA_DIR"], !configured.isEmpty {
+        } else if let configured = configuredWorkDirectory {
             directory = URL(fileURLWithPath: configured, isDirectory: true, relativeTo: runningService?.directory).standardizedFileURL
         } else {
-            directory = files.homeDirectoryForCurrentUser.appendingPathComponent(".serial_tool", isDirectory: true)
+            directory = defaultWorkDirectory
         }
 
-        do {
-            try files.createDirectory(at: directory, withIntermediateDirectories: true)
-            if !NSWorkspace.shared.open(directory) {
-                showError("无法在 Finder 中打开工作目录")
-            }
-        } catch {
-            showError("无法访问工作目录")
+        if !files.fileExists(atPath: directory.path) {
+            showError("工作目录尚未就绪")
+        } else if !NSWorkspace.shared.open(directory) {
+            showError("无法在 Finder 中打开工作目录")
         }
     }
 
@@ -292,6 +289,16 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         if #available(macOS 13.0, *) {
             SMAppService.openSystemSettingsLoginItems()
         }
+    }
+
+    private var defaultWorkDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".linkbench", isDirectory: true)
+    }
+
+    private var configuredWorkDirectory: String? {
+        let environment = ProcessInfo.processInfo.environment
+        return [environment["LINKBENCH_DATA_DIR"], environment["SERIAL_TOOL_DATA_DIR"]]
+            .compactMap { $0 }.first { !$0.isEmpty }
     }
 
     private var savedPort: Int {
@@ -362,7 +369,14 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         child.currentDirectoryURL = service.directory
         var environment = ProcessInfo.processInfo.environment
         environment["LINKBENCH_DESKTOP"] = "1"
+        environment["LINKBENCH_PORT"] = String(port)
         environment["SERIAL_TOOL_PORT"] = String(port)
+        // 兼容旧版服务在更新失败后的回退，使用已经迁移的数据。
+        if let directory = configuredWorkDirectory ?? (FileManager.default.fileExists(atPath: defaultWorkDirectory.path)
+            ? defaultWorkDirectory.path : nil) {
+            environment["LINKBENCH_DATA_DIR"] = directory
+            environment["SERIAL_TOOL_DATA_DIR"] = directory
+        }
         child.environment = environment
 
         let input = Pipe()

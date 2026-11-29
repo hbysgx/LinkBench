@@ -1,12 +1,12 @@
 /**
  * 会话存储
- * 会话保存到 ~/.serial_tool/sessions/<id>.json
+ * 会话保存到 ~/.linkbench/sessions/<id>.json
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, renameSync, rmSync, copyFileSync, cpSync, unlinkSync } from "fs";
 import { join, basename, dirname, extname, sep } from "path";
 import { createHash } from "crypto";
-import { homedir } from "os";
+import { dataDir as CONFIG_DIR, defaultDataDir, legacyDataDir } from "./data-directory";
 import type { AppConfigData } from "./app-config";
 import { createDefaultPresetGroups, type PresetGroup } from "./preset-store";
 
@@ -56,7 +56,7 @@ function movePath(from: string, to: string): void {
       writeFileSync(probe, "");
       unlinkSync(probe);
     } catch {
-      throw new Error(`文件操作失败: ${reason}（当前环境禁止移动/删除文件，请在系统终端启动 serialport-tool）`);
+      throw new Error(`文件操作失败: ${reason}（当前环境禁止移动/删除文件，请在系统终端启动 linkbench）`);
     }
     try {
       if (isDir) cpSync(from, to, { recursive: true });
@@ -142,8 +142,6 @@ function nodeId(filePath: string): string {
   return "n-" + createHash("sha1").update(filePath).digest("hex").slice(0, 20);
 }
 
-// 数据目录：默认 ~/.serial_tool，测试可用 SERIAL_TOOL_DATA_DIR 隔离
-const CONFIG_DIR = process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), ".serial_tool");
 const TEMPLATE_FILE = join(CONFIG_DIR, "template.json");
 /** 自定义同级排序：{ 父目录绝对路径: [子项磁盘名(含扩展名)的有序列表] } */
 const ORDER_FILE = join(CONFIG_DIR, "tree-order.json");
@@ -253,6 +251,17 @@ export class SessionStore {
   private _readOrder(): Record<string, string[]> {
     try {
       const raw = JSON.parse(readFileSync(ORDER_FILE, "utf-8"));
+      if (CONFIG_DIR === defaultDataDir && raw && typeof raw === "object" && !Array.isArray(raw)) {
+        let migrated = false;
+        for (const dir of Object.keys(raw)) {
+          if (!dir.startsWith(legacyDataDir + sep)) continue;
+          const next = defaultDataDir + dir.slice(legacyDataDir.length);
+          raw[next] ??= raw[dir];
+          delete raw[dir];
+          migrated = true;
+        }
+        if (migrated) this._writeOrder(raw);
+      }
       if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
     } catch {}
     return {};

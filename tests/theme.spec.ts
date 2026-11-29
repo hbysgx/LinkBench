@@ -7,7 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 async function openApp(page: Page) {
   await page.goto('/');
   // 清掉上一用例可能残留的手动选择，然后重新加载，让首屏脚本按「跟随系统」初始化
-  await page.evaluate(() => localStorage.removeItem('serial_tool_theme'));
+  await page.evaluate(() => localStorage.removeItem('linkbench_theme'));
   await page.reload();
   await page.waitForSelector('#theme-toggle');
   await page.waitForFunction(() => !!document.documentElement.dataset.theme);
@@ -27,7 +27,7 @@ async function themeState(page: Page) {
       bg2: cs.getPropertyValue('--bg2').trim(),
       onAccent: cs.getPropertyValue('--on-accent').trim(),
       bodyBg: getComputedStyle(document.body).backgroundColor,
-      stored: localStorage.getItem('serial_tool_theme'),
+      stored: localStorage.getItem('linkbench_theme'),
     };
   });
 }

@@ -2,7 +2,7 @@
  * 4-tab 真实硬件端到端测试（真实串口 / 真实 BLE / 真实 TCP C-S）+ 逐步截图
  *
  * 前置：服务必须由「系统终端」启动（macOS TCC 蓝牙权限归因），且已加载 tabs 新代码。
- *   cd /Users/guoxin/Documents/workspace/serial_tool
+ *   在 LinkBench 仓库根目录运行
  *   node --import tsx src/index.ts          # 默认 8765
  * 运行：node scripts/verify-hardware-4tabs.mjs
  *
@@ -32,7 +32,7 @@ const SERIAL_KEY = process.env.HW_SERIAL || "21320";
 const BLE_PREFIX = process.env.HW_BLE_PREFIX || "NB";
 const TCP_PORT = Number(process.env.HW_TCP_PORT || 18831);
 const OUT = process.env.HW_OUT || "/tmp/serial_hw_e2e";
-const CFG_PATH = path.join(os.homedir(), ".serial_tool", "config.json");
+const CFG_PATH = path.join(os.homedir(), ".linkbench", "config.json");
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const f of fs.readdirSync(OUT)) {
@@ -402,7 +402,7 @@ if (configBackup !== null) {
   try { fs.writeFileSync(CFG_PATH, configBackup, "utf8"); } catch { /* ignore */ }
 }
 
-// delete_nodes 是「进回收站」而不是真删，测试会话会一直躺在 ~/.serial_tool/.trash 里。
+// delete_nodes 是「进回收站」而不是真删，测试会话会一直躺在 ~/.linkbench/.trash 里。
 // 回收站是给用户误删兜底的，不该囤自动化脚本的产婆；这里把本次运行自己产生的条目抹掉。
 // 判定条件收紧到「目录里每个文件都以 E2E_HW_ 开头且带本次时间戳」，绝不误删用户内容。
 let purgedTrash = 0;

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * 清理 Playwright 测试在 ~/.serial_tool 下留下的会话数据。
+ * 清理 Playwright 测试在 ~/.linkbench 下留下的会话数据。
  *
  *   node scripts/clean-test-data.mjs                        # 预演（默认，只列清单）
  *   node scripts/clean-test-data.mjs --apply               # 执行清理
  *   node scripts/clean-test-data.mjs --apply --purge-artifacts  # 连测试产物一起归档
  *   node scripts/clean-test-data.mjs --restore=<备份目录>   # 一键回滚
  *
- * 所有被移除的内容都「移动」到 ~/.serial_tool/.test-cleanup-backup/<时间戳>/，
+ * 所有被移除的内容都「移动」到 ~/.linkbench/.test-cleanup-backup/<时间戳>/，
  * 不做不可逆删除；config.json / tree-order.json 会先原样备份再改写。
  * --quiet 供 Playwright globalTeardown 使用。
  */
@@ -29,7 +29,7 @@ const PURGE_ARTIFACTS = flag('--purge-artifacts');
 const NO_NOTIFY = flag('--no-notify');
 const KEEP_CONFIG = flag('--no-config');   // 只清会话残留，不动 config.json
 const RESTORE = opt('--restore');
-const DATA_DIR = opt('--data-dir') || process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), '.serial_tool');
+const DATA_DIR = opt('--data-dir') || process.env.LINKBENCH_DATA_DIR || process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), '.linkbench');
 
 const SESSIONS = join(DATA_DIR, 'sessions');
 const TRASH = join(DATA_DIR, '.trash');

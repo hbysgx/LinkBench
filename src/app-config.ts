@@ -1,10 +1,10 @@
 /**
  * 应用配置管理
- * 持久化到 ~/.serial_tool/config.json
+ * 持久化到 ~/.linkbench/config.json
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { homedir } from "os";
+import { dataDir as CONFIG_DIR } from "./data-directory";
 import { join } from "path";
 import type { SerialConfig, BaudRate, DataBits, StopBits, Parity, FlowControl, LineEnding } from "./serial-port";
 import type { TcpMode, TcpConfig } from "./tcp-manager";
@@ -84,11 +84,6 @@ const DEFAULT_CONFIG: AppConfigData = {
   autoConnect: false,
 };
 
-/**
- * 数据目录：默认 ~/.serial_tool；可用 SERIAL_TOOL_DATA_DIR 指向别处
- * （自动化测试必须指向临时目录，避免把测试会话 / 测试参数写进用户真实数据）
- */
-const CONFIG_DIR = process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), ".serial_tool");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 
 export class AppConfig {

@@ -2,7 +2,7 @@
  * 多会话 tabs 后端集成验证（真实 WebSocket RPC，不依赖浏览器）
  *
  * 用法：
- *   SERIAL_TOOL_NO_BLE=1 SERIAL_TOOL_PORT=8766 SERIAL_TOOL_NO_OPEN_BROWSER=1 \
+ *   LINKBENCH_NO_BLE=1 LINKBENCH_PORT=8766 LINKBENCH_NO_OPEN_BROWSER=1 \
  *     node --import tsx src/index.ts &
  *   node scripts/verify-multi-tab.mjs
  *

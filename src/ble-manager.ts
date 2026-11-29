@@ -205,8 +205,8 @@ async function getNoble(): Promise<any> {
   // macOS 14+：宿主进程若未声明 NSBluetoothAlwaysUsageDescription，
   // 加载 CoreBluetooth 会被 TCC 直接 SIGABRT（原生 abort，try/catch 拦不住）。
   // 提供开关让串口 / TCP 在无蓝牙权限的环境下仍可正常使用。
-  if (process.env.SERIAL_TOOL_NO_BLE === "1") {
-    nobleReason = "BLE 已通过 SERIAL_TOOL_NO_BLE=1 禁用";
+  if ((process.env.LINKBENCH_NO_BLE ?? process.env.SERIAL_TOOL_NO_BLE) === "1") {
+    nobleReason = "BLE 已通过 LINKBENCH_NO_BLE=1 禁用";
     console.log("[ble] " + nobleReason);
     return null;
   }
@@ -232,6 +232,23 @@ export function getBleStatus(): { available: boolean; reason: string; state: str
   return { available: nobleAvailable, reason: nobleReason, state: nobleModule?.state ?? "unknown" };
 }
 
+async function waitForBle<T>(operation: Promise<T>, timeout: number, message: string, signal?: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  let abort: () => void;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeout);
+    abort = () => reject(signal?.reason);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    return await Promise.race([operation, limit]);
+  } finally {
+    clearTimeout(timer!);
+    signal?.removeEventListener("abort", abort!);
+  }
+}
+
 // ---- BLE 管理器 ----
 
 export class BleManager extends EventEmitter {
@@ -248,12 +265,20 @@ export class BleManager extends EventEmitter {
   private _chunkSize = 20;
 
   private scanning = false;
+  private scanTransition = Promise.resolve();
+  private connectionAbort: AbortController | null = null;
+  private connectionTask: Promise<void> | null = null;
   private discovered = new Map<string, BleDevice>();
   private knownPeripherals = new Map<string, any>();
   private onDiscover: ((p: any) => void) | null = null;
   private onNotify: ((data: any) => void) | null = null;
   private onDisconnect: (() => void) | null = null;
 
+  constructor(private readonly loadNoble: () => Promise<any> = getNoble) {
+    super();
+  }
+
+  get isConnecting() { return this.connectionAbort !== null; }
   get isOpen() { return this._isOpen; }
   get isScanning() { return this.scanning; }
   get currentDevice() { return this._currentDevice; }
@@ -262,99 +287,166 @@ export class BleManager extends EventEmitter {
 
   /** 开始扫描，每发现一个设备回调一次 */
   async startScan(onDevice: (d: BleDevice) => void): Promise<void> {
-    const noble = await getNoble();
-    if (!noble) throw new Error(nobleReason || "BLE 模块不可用，请在 Node.js 环境下运行");
-    if (this.scanning) return;
-    if (this._isOpen) throw new Error("蓝牙已连接，无法同时搜索");
-
-    // 等待蓝牙适配器就绪 (最多 3 秒)
-    if (noble.state !== "poweredOn") {
-      const state = await new Promise<string>((resolve) => {
-        const onState = (s: string) => {
-          if (s === "poweredOn" || s === "unauthorized" || s === "unsupported" || s === "poweredOff") {
-            clearTimeout(timer);
-            noble.removeListener("stateChange", onState);
-            resolve(s);
-          }
-        };
-        const timer = setTimeout(() => { noble.removeListener("stateChange", onState); resolve(noble.state); }, 3000);
-        noble.on("stateChange", onState);
-      });
-      if (state !== "poweredOn") {
-        const reason = state === "unauthorized"
-          ? "蓝牙未授权：请在 系统设置 → 隐私与安全性 → 蓝牙 中允许终端访问"
-          : state === "unsupported"
-            ? "本机不支持蓝牙或 noble 无法访问蓝牙适配器"
-            : state === "poweredOff"
-              ? "蓝牙已关闭，请开启蓝牙后重试"
-              : `蓝牙未就绪 (状态: ${state})，请确认蓝牙已开启`;
-        throw new Error(reason);
+    return this.queueScan(async () => {
+      if (this.scanning) return;
+      if (this._isOpen || this.isConnecting) throw new Error("蓝牙正在连接或已连接，暂时无法搜索");
+      const noble = await this.readyNoble();
+      this.discovered.clear();
+      const listener = (p: any) => onDevice(this.rememberPeripheral(p));
+      noble.on("discover", listener);
+      try {
+        await waitForBle(noble.startScanningAsync([], true), 2500, "启动蓝牙搜索超时");
+        this.onDiscover = listener;
+        this.scanning = true;
+      } catch (error) {
+        noble.removeListener("discover", listener);
+        await this.stopNativeScan(noble);
+        throw error;
       }
-    }
-
-    this.discovered.clear();
-    this.onDiscover = (p: any) => {
-      const d: BleDevice = {
-        id: p.id,
-        name: p.advertisement?.localName || p.name || "(未命名设备)",
-        address: p.address,
-        rssi: p.rssi,
-        connectable: p.connectable !== false,
-      };
-      // 同 id 设备更新 RSSI 即可
-      this.discovered.set(d.id, d);
-      this.knownPeripherals.set(d.id, p);
-      onDevice(d);
-    };
-    noble.on("discover", this.onDiscover);
-    await noble.startScanningAsync([], true);
-    this.scanning = true;
+    });
   }
 
-  /** 停止扫描并返回已发现的设备列表 */
+  /** 停止手动扫描并返回扫描列表。连接时的定向搜索独立管理。 */
   async stopScan(): Promise<BleDevice[]> {
-    if (this.scanning) {
-      const noble = await getNoble();
-      if (noble) {
-        if (this.onDiscover) noble.removeListener("discover", this.onDiscover);
-        try { await noble.stopScanningAsync(); } catch { }
+    await this.queueScan(async () => {
+      if (!this.scanning) return;
+      const noble = await this.loadNoble();
+      if (this.onDiscover) noble.removeListener("discover", this.onDiscover);
+      try {
+        await this.stopNativeScan(noble);
+      } finally {
+        this.scanning = false;
+        this.onDiscover = null;
+        this.emit("scanStopped", this.getDiscovered());
       }
-      this.scanning = false;
-      this.onDiscover = null;
-    }
+    });
     return this.getDiscovered();
+  }
+
+  private queueScan(operation: () => Promise<void>): Promise<void> {
+    const task = this.scanTransition.then(operation);
+    this.scanTransition = task.catch(() => {});
+    return task;
+  }
+
+  private async readyNoble(): Promise<any> {
+    const noble = await this.loadNoble();
+    if (!noble) throw new Error(nobleReason || "BLE 模块不可用，请在 Node.js 环境下运行");
+    const isReady = (state: string) => ["poweredOn", "unauthorized", "unsupported", "poweredOff"].includes(state);
+    const state = isReady(noble.state) ? noble.state : await new Promise<string>(resolve => {
+      const complete = (state: string) => {
+        clearTimeout(timer);
+        noble.removeListener("stateChange", onState);
+        resolve(state);
+      };
+      const onState = (state: string) => { if (isReady(state)) complete(state); };
+      const timer = setTimeout(() => complete(noble.state), 3000);
+      noble.on("stateChange", onState);
+    });
+    if (state === "poweredOn") return noble;
+    if (state === "unauthorized") throw new Error("蓝牙未授权，请在系统设置的蓝牙隐私权限中允许 LinkBench 或终端访问");
+    if (state === "poweredOff") throw new Error("蓝牙已关闭，请开启蓝牙后重试");
+    if (state === "unsupported") throw new Error("本机不支持蓝牙或无法访问蓝牙适配器");
+    throw new Error(`蓝牙未就绪 (状态: ${state})，请确认蓝牙已开启`);
+  }
+
+  private rememberPeripheral(p: any): BleDevice {
+    const device: BleDevice = {
+      id: p.id,
+      name: p.advertisement?.localName || p.name || "(未命名设备)",
+      address: p.address,
+      rssi: p.rssi,
+      connectable: p.connectable !== false,
+    };
+    this.discovered.set(device.id, device);
+    this.knownPeripherals.set(device.id, p);
+    return device;
+  }
+
+  private async findPeripheral(noble: any, id: string, signal: AbortSignal): Promise<any> {
+    let listener: (p: any) => void;
+    const found = new Promise<any>(resolve => {
+      listener = (p: any) => {
+        if (normalizeUuid(p.id) === normalizeUuid(id) && p.connectable !== false) resolve(p);
+      };
+      noble.on("discover", listener);
+    });
+    try {
+      const scan = Promise.resolve(noble.startScanningAsync([], true)).then(() => found);
+      const p = await waitForBle(scan, 5000, "未发现所选蓝牙设备，请确认设备在线且可连接后重试", signal);
+      this.rememberPeripheral(p);
+      return p;
+    } finally {
+      noble.removeListener("discover", listener!);
+      await this.stopNativeScan(noble);
+    }
+  }
+
+  private async stopNativeScan(noble: any): Promise<void> {
+    try { await waitForBle(noble.stopScanningAsync(), 1500, "停止蓝牙搜索超时"); }
+    catch { /* 适配器可能已关闭 */ }
   }
 
   getDiscovered(): BleDevice[] {
     return [...this.discovered.values()];
   }
 
-  /** 连接设备：连接 → 发现服务/特征 → 订阅 notify 特征 */
+  /** 连接设备：按已保存的 ID 找回外设，再发现并订阅收发特征。 */
   async connect(device: BleDevice, uuids?: Partial<BleUuids>): Promise<void> {
-    const noble = await getNoble();
-    if (!noble) throw new Error(nobleReason || "BLE 模块不可用，请在 Node.js 环境下运行");
-    if (this._isOpen) throw new Error("已有蓝牙设备处于连接状态，请先断开");
-    this._lastError = null;
-    if (uuids?.service || uuids?.write || uuids?.notify) {
-      this._uuids = {
-        service: normalizeUuid(uuids.service || NUS_DEFAULTS.service),
-        write: normalizeUuid(uuids.write || NUS_DEFAULTS.write),
-        notify: normalizeUuid(uuids.notify || NUS_DEFAULTS.notify),
-      };
-    } else {
-      this._uuids = { ...NUS_DEFAULTS };
-    }
-
-    const p = this.knownPeripherals.get(device.id);
-    if (!p) throw new Error("设备不在缓存中，请重新搜索后再连接");
-
-    if (this.scanning) await this.stopScan();
-
+    if (this.isConnecting || this._isOpen) throw new Error("已有蓝牙连接正在建立或已连接");
+    if (typeof device?.id !== "string" || !device.id) throw new Error("请选择蓝牙设备");
+    const controller = new AbortController();
+    this.connectionAbort = controller;
+    const task = this.openPeripheral(device, uuids, controller.signal);
+    this.connectionTask = task;
     try {
-      await p.connectAsync();
-      this.peripheral = p;
+      await task;
+    } finally {
+      this.connectionAbort = null;
+      this.connectionTask = null;
+    }
+  }
 
-      const { services, characteristics } = await p.discoverAllServicesAndCharacteristicsAsync();
+  private async openPeripheral(device: BleDevice, uuids: Partial<BleUuids> | undefined, signal: AbortSignal): Promise<void> {
+    this._lastError = null;
+    const noble = await this.readyNoble();
+    await this.stopScan();
+    signal.throwIfAborted();
+
+    let p = this.knownPeripherals.get(device.id);
+    let connectedDirectly = false;
+    if (!p && process.platform === "darwin" && /^[a-f0-9]{32}$/.test(normalizeUuid(device.id))) {
+      const id = normalizeUuid(device.id);
+      try {
+        p = await waitForBle(noble.connectAsync(id), 2500, "蓝牙直连超时", signal);
+        connectedDirectly = !!p;
+      } catch {
+        try { noble.cancelConnect(id); } catch { /* 适配器可能已关闭 */ }
+        signal.throwIfAborted();
+      }
+    }
+    if (!p) p = await this.findPeripheral(noble, device.id, signal);
+
+    const known = this.discovered.get(p.id);
+    if (known) {
+      device = { ...known, ...device, name: device.name || known.name };
+    }
+    try {
+      if (!connectedDirectly) {
+        try {
+          await waitForBle(p.connectAsync(), 7000, "连接蓝牙设备超时，请确认设备在线且可连接", signal);
+        } catch (error) {
+          try { p.cancelConnect(); } catch { /* 适配器可能已关闭 */ }
+          throw error;
+        }
+      }
+      this.peripheral = p;
+      this.knownPeripherals.set(device.id, p);
+      signal.throwIfAborted();
+
+      const { services, characteristics } = await waitForBle<{ services: any[]; characteristics: any[] }>(
+        p.discoverAllServicesAndCharacteristicsAsync(), 4000, "读取蓝牙服务超时", signal,
+      );
 
       // 记录完整服务/特征树：用于诊断展示与特征选择
       this._services = ((services as any[]) || []).map((s: any) => ({
@@ -395,7 +487,7 @@ export class BleManager extends EventEmitter {
           this.emit("data", { direction: "RX" as const, data: Array.from(data), timestamp: new Date().toISOString() });
         };
         this.notifyChar.on("data", this.onNotify);
-        await this.notifyChar.subscribeAsync();
+        await waitForBle(this.notifyChar.subscribeAsync(), 2500, "订阅蓝牙通知超时", signal);
       } else {
         console.warn("[ble] 设备没有通知特征：只能发送，收不到设备回传数据");
       }
@@ -408,7 +500,9 @@ export class BleManager extends EventEmitter {
       this.emit("open", device);
     } catch (err: any) {
       // 连接中途失败，清理
-      try { if (p?.disconnectAsync) await p.disconnectAsync(); } catch { }
+      if (this.peripheral) {
+        try { await waitForBle(p.disconnectAsync(), 1200, "释放蓝牙连接超时"); } catch { /* 适配器可能已关闭 */ }
+      }
       this.handleDisconnect();
       throw new Error(err.message || String(err));
     }
@@ -416,6 +510,8 @@ export class BleManager extends EventEmitter {
 
   /** 断开连接 */
   async disconnect(): Promise<void> {
+    this.connectionAbort?.abort(new Error("蓝牙连接已取消"));
+    await this.connectionTask?.catch(() => {});
     if (this.peripheral) {
       try { await this.peripheral.disconnectAsync(); } catch { }
     }

@@ -1,7 +1,29 @@
 // src/app-config.ts
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync as existsSync2, mkdirSync, readFileSync, writeFileSync } from "fs";
+
+// src/data-directory.ts
+import { existsSync, renameSync } from "fs";
 import { homedir } from "os";
-import { join } from "path";
+import { join, resolve } from "path";
+var defaultDataDir = join(homedir(), ".linkbench");
+var legacyDataDir = join(homedir(), ".serial_tool");
+function chooseDataDir() {
+  const configured = process.env.LINKBENCH_DATA_DIR || process.env.SERIAL_TOOL_DATA_DIR;
+  if (configured) return resolve(configured);
+  if (!existsSync(legacyDataDir) || existsSync(defaultDataDir)) return defaultDataDir;
+  try {
+    renameSync(legacyDataDir, defaultDataDir);
+    return defaultDataDir;
+  } catch (error) {
+    if (existsSync(defaultDataDir)) return defaultDataDir;
+    console.warn("[LinkBench] \u5DE5\u4F5C\u76EE\u5F55\u8FC1\u79FB\u5931\u8D25\uFF0C\u7EE7\u7EED\u4F7F\u7528\u539F\u76EE\u5F55:", error.message);
+    return legacyDataDir;
+  }
+}
+var dataDir = chooseDataDir();
+
+// src/app-config.ts
+import { join as join2 } from "path";
 var DEFAULT_CONFIG = {
   baudRate: 115200,
   dataBits: 8,
@@ -33,8 +55,7 @@ var DEFAULT_CONFIG = {
   sendInputText: "",
   autoConnect: false
 };
-var CONFIG_DIR = process.env.SERIAL_TOOL_DATA_DIR || join(homedir(), ".serial_tool");
-var CONFIG_FILE = join(CONFIG_DIR, "config.json");
+var CONFIG_FILE = join2(dataDir, "config.json");
 var AppConfig = class {
   data;
   constructor() {
@@ -43,7 +64,7 @@ var AppConfig = class {
   }
   load() {
     try {
-      if (existsSync(CONFIG_FILE)) {
+      if (existsSync2(CONFIG_FILE)) {
         const raw = readFileSync(CONFIG_FILE, "utf-8");
         const saved = JSON.parse(raw);
         this.data = { ...DEFAULT_CONFIG, ...saved };
@@ -61,8 +82,8 @@ var AppConfig = class {
     }
   }
   ensureDir() {
-    if (!existsSync(CONFIG_DIR)) {
-      mkdirSync(CONFIG_DIR, { recursive: true });
+    if (!existsSync2(dataDir)) {
+      mkdirSync(dataDir, { recursive: true });
     }
   }
   /** 转换为 SerialConfig */
@@ -104,18 +125,17 @@ var AppConfig = class {
   }
   /** 获取存储目录路径 */
   get configDir() {
-    return CONFIG_DIR;
+    return dataDir;
   }
   /** 获取会话存储目录 */
   get sessionsDir() {
-    return join(CONFIG_DIR, "sessions");
+    return join2(dataDir, "sessions");
   }
 };
 
 // src/preset-store.ts
-import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "fs";
-import { join as join2 } from "path";
-import { homedir as homedir2 } from "os";
+import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "fs";
+import { join as join3 } from "path";
 function uuid() {
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = Math.random() * 16 | 0;
@@ -123,8 +143,7 @@ function uuid() {
     return v.toString(16);
   });
 }
-var CONFIG_DIR2 = process.env.SERIAL_TOOL_DATA_DIR || join2(homedir2(), ".serial_tool");
-var PRESETS_FILE = join2(CONFIG_DIR2, "presets.json");
+var PRESETS_FILE = join3(dataDir, "presets.json");
 function createDefaultPresetGroups() {
   return [
     {
@@ -162,13 +181,13 @@ var PresetStore = class {
     }
   }
   ensureDir() {
-    if (!existsSync2(CONFIG_DIR2)) {
-      mkdirSync2(CONFIG_DIR2, { recursive: true });
+    if (!existsSync3(dataDir)) {
+      mkdirSync2(dataDir, { recursive: true });
     }
   }
   load() {
     try {
-      if (existsSync2(PRESETS_FILE)) {
+      if (existsSync3(PRESETS_FILE)) {
         const raw = readFileSync2(PRESETS_FILE, "utf-8");
         this.groups = JSON.parse(raw);
       }
@@ -272,10 +291,9 @@ var PresetStore = class {
 };
 
 // src/session-store.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync3, readdirSync, statSync, renameSync, rmSync, copyFileSync, cpSync, unlinkSync } from "fs";
-import { join as join3, basename, dirname, extname, sep } from "path";
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync3, readdirSync, statSync, renameSync as renameSync2, rmSync, copyFileSync, cpSync, unlinkSync } from "fs";
+import { join as join4, basename, dirname, extname, sep } from "path";
 import { createHash } from "crypto";
-import { homedir as homedir3 } from "os";
 function nodeConnectionType(value) {
   return value === "ble" || value === "tcp" ? value : "serial";
 }
@@ -285,16 +303,16 @@ function nodeTcpMode(value) {
 function movePath(from, to) {
   const isDir = statSync(from).isDirectory();
   try {
-    renameSync(from, to);
+    renameSync2(from, to);
     return;
   } catch (renameErr) {
     const reason = renameErr.message;
-    const probe = join3(dirname(from), `.__move_probe_${process.pid}_${Date.now()}`);
+    const probe = join4(dirname(from), `.__move_probe_${process.pid}_${Date.now()}`);
     try {
       writeFileSync3(probe, "");
       unlinkSync(probe);
     } catch {
-      throw new Error(`\u6587\u4EF6\u64CD\u4F5C\u5931\u8D25: ${reason}\uFF08\u5F53\u524D\u73AF\u5883\u7981\u6B62\u79FB\u52A8/\u5220\u9664\u6587\u4EF6\uFF0C\u8BF7\u5728\u7CFB\u7EDF\u7EC8\u7AEF\u542F\u52A8 serialport-tool\uFF09`);
+      throw new Error(`\u6587\u4EF6\u64CD\u4F5C\u5931\u8D25: ${reason}\uFF08\u5F53\u524D\u73AF\u5883\u7981\u6B62\u79FB\u52A8/\u5220\u9664\u6587\u4EF6\uFF0C\u8BF7\u5728\u7CFB\u7EDF\u7EC8\u7AEF\u542F\u52A8 linkbench\uFF09`);
     }
     try {
       if (isDir) cpSync(from, to, { recursive: true });
@@ -321,17 +339,16 @@ function uuid2() {
 function nodeId(filePath) {
   return "n-" + createHash("sha1").update(filePath).digest("hex").slice(0, 20);
 }
-var CONFIG_DIR3 = process.env.SERIAL_TOOL_DATA_DIR || join3(homedir3(), ".serial_tool");
-var TEMPLATE_FILE = join3(CONFIG_DIR3, "template.json");
-var ORDER_FILE = join3(CONFIG_DIR3, "tree-order.json");
-var TRASH_DIR = join3(CONFIG_DIR3, ".trash");
+var TEMPLATE_FILE = join4(dataDir, "template.json");
+var ORDER_FILE = join4(dataDir, "tree-order.json");
+var TRASH_DIR = join4(dataDir, ".trash");
 var SessionStore = class {
   baseURL;
   /** 删除撤销栈，最近一次在末尾 */
   undoHistory = [];
   constructor() {
-    this.baseURL = join3(CONFIG_DIR3, "sessions");
-    if (!existsSync3(this.baseURL)) {
+    this.baseURL = join4(dataDir, "sessions");
+    if (!existsSync4(this.baseURL)) {
       mkdirSync3(this.baseURL, { recursive: true });
     }
   }
@@ -339,10 +356,10 @@ var SessionStore = class {
     return this.baseURL;
   }
   ensureDir() {
-    if (!existsSync3(CONFIG_DIR3)) {
-      mkdirSync3(CONFIG_DIR3, { recursive: true });
+    if (!existsSync4(dataDir)) {
+      mkdirSync3(dataDir, { recursive: true });
     }
-    if (!existsSync3(this.baseURL)) {
+    if (!existsSync4(this.baseURL)) {
       mkdirSync3(this.baseURL, { recursive: true });
     }
   }
@@ -359,7 +376,7 @@ var SessionStore = class {
       return nodes;
     }
     for (const name of entries) {
-      const fullPath = join3(dir, name);
+      const fullPath = join4(dir, name);
       let st;
       try {
         st = statSync(fullPath);
@@ -410,6 +427,17 @@ var SessionStore = class {
   _readOrder() {
     try {
       const raw = JSON.parse(readFileSync3(ORDER_FILE, "utf-8"));
+      if (dataDir === defaultDataDir && raw && typeof raw === "object" && !Array.isArray(raw)) {
+        let migrated = false;
+        for (const dir of Object.keys(raw)) {
+          if (!dir.startsWith(legacyDataDir + sep)) continue;
+          const next = defaultDataDir + dir.slice(legacyDataDir.length);
+          raw[next] ??= raw[dir];
+          delete raw[dir];
+          migrated = true;
+        }
+        if (migrated) this._writeOrder(raw);
+      }
       if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
     } catch {
     }
@@ -450,7 +478,7 @@ var SessionStore = class {
     const order = this._readOrder();
     let changed = false;
     for (const dir of Object.keys(order)) {
-      if (!existsSync3(dir)) {
+      if (!existsSync4(dir)) {
         delete order[dir];
         changed = true;
         continue;
@@ -523,12 +551,12 @@ var SessionStore = class {
     const parentDir = parentId ? this.findNode(tree, parentId)?.filePath ?? this.baseURL : this.baseURL;
     const sessionId = uuid2();
     const fileName = `${name}.json`;
-    let filePath = join3(parentDir, fileName);
-    if (existsSync3(filePath)) {
+    let filePath = join4(parentDir, fileName);
+    if (existsSync4(filePath)) {
       let idx = 2;
       while (true) {
-        filePath = join3(parentDir, `${name} ${idx}.json`);
-        if (!existsSync3(filePath)) break;
+        filePath = join4(parentDir, `${name} ${idx}.json`);
+        if (!existsSync4(filePath)) break;
         idx++;
       }
     }
@@ -571,12 +599,12 @@ var SessionStore = class {
   /** 新建目录 */
   newFolder(name, parentId, tree) {
     const parentDir = parentId ? this.findNode(tree, parentId)?.filePath ?? this.baseURL : this.baseURL;
-    let dirPath = join3(parentDir, name);
-    if (existsSync3(dirPath)) {
+    let dirPath = join4(parentDir, name);
+    if (existsSync4(dirPath)) {
       let idx = 2;
       while (true) {
-        dirPath = join3(parentDir, `${name} ${idx}`);
-        if (!existsSync3(dirPath)) break;
+        dirPath = join4(parentDir, `${name} ${idx}`);
+        if (!existsSync4(dirPath)) break;
         idx++;
       }
     }
@@ -678,7 +706,7 @@ var SessionStore = class {
     const items = [];
     for (const node of valid) {
       const relative = node.filePath.slice(this.baseURL.length).replace(/^[/\\]+/, "");
-      const trashPath = join3(TRASH_DIR, token, relative);
+      const trashPath = join4(TRASH_DIR, token, relative);
       try {
         mkdirSync3(dirname(trashPath), { recursive: true });
         movePath(node.filePath, trashPath);
@@ -719,7 +747,7 @@ var SessionStore = class {
       }
     }
     try {
-      rmSync(join3(TRASH_DIR, entry.token), { recursive: true, force: true });
+      rmSync(join4(TRASH_DIR, entry.token), { recursive: true, force: true });
     } catch {
     }
     return ok;
@@ -765,14 +793,14 @@ var SessionStore = class {
     return { node: newNode, tree };
   }
   _uniquePath(dir, diskName) {
-    const first = join3(dir, diskName);
-    if (!existsSync3(first)) return first;
+    const first = join4(dir, diskName);
+    if (!existsSync4(first)) return first;
     const ext = extname(diskName);
     const stem = ext ? diskName.slice(0, -ext.length) : diskName;
     let i = 2;
     const build = (n) => `${stem} \u526F\u672C${n > 2 ? " " + n : ""}${ext}`;
-    while (existsSync3(join3(dir, build(i)))) i++;
-    return join3(dir, build(i));
+    while (existsSync4(join4(dir, build(i)))) i++;
+    return join4(dir, build(i));
   }
   /** 目录复制后，递归重写其中所有会话文件的 id / name，避免与源会话冲突 */
   _rewriteCopiedSessions(dir) {
@@ -783,7 +811,7 @@ var SessionStore = class {
       return;
     }
     for (const name of entries) {
-      const p = join3(dir, name);
+      const p = join4(dir, name);
       let st;
       try {
         st = statSync(p);
@@ -811,13 +839,13 @@ var SessionStore = class {
     const parentDir = dirname(node.filePath);
     let newPath;
     if (node.kind === "folder") {
-      newPath = join3(parentDir, trimmed);
+      newPath = join4(parentDir, trimmed);
     } else {
       const ext = extname(node.filePath);
-      newPath = join3(parentDir, ext ? `${trimmed}${ext}` : trimmed);
+      newPath = join4(parentDir, ext ? `${trimmed}${ext}` : trimmed);
     }
     if (newPath === node.filePath) return tree;
-    if (existsSync3(newPath)) throw new Error(`\u540D\u79F0\u300C${trimmed}\u300D\u5DF2\u88AB\u5360\u7528\uFF0C\u8BF7\u6362\u4E00\u4E2A\u540D\u79F0`);
+    if (existsSync4(newPath)) throw new Error(`\u540D\u79F0\u300C${trimmed}\u300D\u5DF2\u88AB\u5360\u7528\uFF0C\u8BF7\u6362\u4E00\u4E2A\u540D\u79F0`);
     movePath(node.filePath, newPath);
     if (node.kind === "session") {
       const data = this._readFile(newPath);
@@ -842,7 +870,7 @@ var SessionStore = class {
     if (target && target.id === node.id) return tree;
     if (target && node.kind === "folder" && this._containsNode(node, target.id)) return tree;
     const destDir = target?.filePath ?? this.baseURL;
-    const destPath = join3(destDir, basename(node.filePath));
+    const destPath = join4(destDir, basename(node.filePath));
     try {
       movePath(node.filePath, destPath);
     } catch (e) {
@@ -919,7 +947,7 @@ var SessionStore = class {
       entries: []
     };
     this.ensureDir();
-    if (!existsSync3(TEMPLATE_FILE)) {
+    if (!existsSync4(TEMPLATE_FILE)) {
       try {
         writeFileSync3(TEMPLATE_FILE, JSON.stringify(defaults, null, 2), "utf-8");
       } catch (e) {
@@ -1074,7 +1102,7 @@ var SerialPortManager = class extends EventEmitter {
     if (!sp) throw new Error(serialportReason || "serialport \u6A21\u5757\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728 Node.js \u73AF\u5883\u4E0B\u8FD0\u884C");
     if (this._isOpen) throw new Error("\u4E32\u53E3\u5DF2\u6253\u5F00");
     this._lastError = null;
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       const port = new sp.SerialPort({
         path: device.path,
         baudRate: config.baudRate,
@@ -1108,20 +1136,20 @@ var SerialPortManager = class extends EventEmitter {
           this.emit("close");
         });
         this.emit("open", device);
-        resolve2();
+        resolve3();
       });
     });
   }
   /** 关闭串口 */
   async close() {
     if (!this._isOpen || !this.port) return;
-    return new Promise((resolve2) => {
+    return new Promise((resolve3) => {
       this.port.close(() => {
         this._isOpen = false;
         this._currentDevice = null;
         this.port = null;
         this.emit("close");
-        resolve2();
+        resolve3();
       });
     });
   }
@@ -1131,12 +1159,12 @@ var SerialPortManager = class extends EventEmitter {
       this._lastError = "\u4E32\u53E3\u672A\u6253\u5F00";
       return false;
     }
-    return new Promise((resolve2) => {
+    return new Promise((resolve3) => {
       this.port.write(Buffer.from(data), (err) => {
         if (err) {
           this._lastError = `\u5199\u5165\u5931\u8D25: ${err.message}`;
-          resolve2(false);
-        } else this.port.drain(() => resolve2(true));
+          resolve3(false);
+        } else this.port.drain(() => resolve3(true));
       });
     });
   }
@@ -1278,8 +1306,8 @@ var nobleReason = "";
 async function getNoble() {
   if (nobleModule) return nobleModule;
   if (!nobleAvailable && nobleReason) return null;
-  if (process.env.SERIAL_TOOL_NO_BLE === "1") {
-    nobleReason = "BLE \u5DF2\u901A\u8FC7 SERIAL_TOOL_NO_BLE=1 \u7981\u7528";
+  if ((process.env.LINKBENCH_NO_BLE ?? process.env.SERIAL_TOOL_NO_BLE) === "1") {
+    nobleReason = "BLE \u5DF2\u901A\u8FC7 LINKBENCH_NO_BLE=1 \u7981\u7528";
     console.log("[ble] " + nobleReason);
     return null;
   }
@@ -1298,7 +1326,28 @@ async function getNoble() {
 function getBleStatus() {
   return { available: nobleAvailable, reason: nobleReason, state: nobleModule?.state ?? "unknown" };
 }
+async function waitForBle(operation, timeout, message, signal) {
+  let timer;
+  let abort;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeout);
+    abort = () => reject(signal?.reason);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    return await Promise.race([operation, limit]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
 var BleManager = class extends EventEmitter2 {
+  constructor(loadNoble = getNoble) {
+    super();
+    this.loadNoble = loadNoble;
+  }
+  loadNoble;
   peripheral = null;
   writeChar = null;
   notifyChar = null;
@@ -1311,11 +1360,17 @@ var BleManager = class extends EventEmitter2 {
   _notifyInfo = null;
   _chunkSize = 20;
   scanning = false;
+  scanTransition = Promise.resolve();
+  connectionAbort = null;
+  connectionTask = null;
   discovered = /* @__PURE__ */ new Map();
   knownPeripherals = /* @__PURE__ */ new Map();
   onDiscover = null;
   onNotify = null;
   onDisconnect = null;
+  get isConnecting() {
+    return this.connectionAbort !== null;
+  }
   get isOpen() {
     return this._isOpen;
   }
@@ -1333,88 +1388,168 @@ var BleManager = class extends EventEmitter2 {
   }
   /** 开始扫描，每发现一个设备回调一次 */
   async startScan(onDevice) {
-    const noble = await getNoble();
-    if (!noble) throw new Error(nobleReason || "BLE \u6A21\u5757\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728 Node.js \u73AF\u5883\u4E0B\u8FD0\u884C");
-    if (this.scanning) return;
-    if (this._isOpen) throw new Error("\u84DD\u7259\u5DF2\u8FDE\u63A5\uFF0C\u65E0\u6CD5\u540C\u65F6\u641C\u7D22");
-    if (noble.state !== "poweredOn") {
-      const state = await new Promise((resolve2) => {
-        const onState = (s) => {
-          if (s === "poweredOn" || s === "unauthorized" || s === "unsupported" || s === "poweredOff") {
-            clearTimeout(timer);
-            noble.removeListener("stateChange", onState);
-            resolve2(s);
-          }
-        };
-        const timer = setTimeout(() => {
-          noble.removeListener("stateChange", onState);
-          resolve2(noble.state);
-        }, 3e3);
-        noble.on("stateChange", onState);
-      });
-      if (state !== "poweredOn") {
-        const reason = state === "unauthorized" ? "\u84DD\u7259\u672A\u6388\u6743\uFF1A\u8BF7\u5728 \u7CFB\u7EDF\u8BBE\u7F6E \u2192 \u9690\u79C1\u4E0E\u5B89\u5168\u6027 \u2192 \u84DD\u7259 \u4E2D\u5141\u8BB8\u7EC8\u7AEF\u8BBF\u95EE" : state === "unsupported" ? "\u672C\u673A\u4E0D\u652F\u6301\u84DD\u7259\u6216 noble \u65E0\u6CD5\u8BBF\u95EE\u84DD\u7259\u9002\u914D\u5668" : state === "poweredOff" ? "\u84DD\u7259\u5DF2\u5173\u95ED\uFF0C\u8BF7\u5F00\u542F\u84DD\u7259\u540E\u91CD\u8BD5" : `\u84DD\u7259\u672A\u5C31\u7EEA (\u72B6\u6001: ${state})\uFF0C\u8BF7\u786E\u8BA4\u84DD\u7259\u5DF2\u5F00\u542F`;
-        throw new Error(reason);
+    return this.queueScan(async () => {
+      if (this.scanning) return;
+      if (this._isOpen || this.isConnecting) throw new Error("\u84DD\u7259\u6B63\u5728\u8FDE\u63A5\u6216\u5DF2\u8FDE\u63A5\uFF0C\u6682\u65F6\u65E0\u6CD5\u641C\u7D22");
+      const noble = await this.readyNoble();
+      this.discovered.clear();
+      const listener = (p) => onDevice(this.rememberPeripheral(p));
+      noble.on("discover", listener);
+      try {
+        await waitForBle(noble.startScanningAsync([], true), 2500, "\u542F\u52A8\u84DD\u7259\u641C\u7D22\u8D85\u65F6");
+        this.onDiscover = listener;
+        this.scanning = true;
+      } catch (error) {
+        noble.removeListener("discover", listener);
+        await this.stopNativeScan(noble);
+        throw error;
       }
-    }
-    this.discovered.clear();
-    this.onDiscover = (p) => {
-      const d = {
-        id: p.id,
-        name: p.advertisement?.localName || p.name || "(\u672A\u547D\u540D\u8BBE\u5907)",
-        address: p.address,
-        rssi: p.rssi,
-        connectable: p.connectable !== false
-      };
-      this.discovered.set(d.id, d);
-      this.knownPeripherals.set(d.id, p);
-      onDevice(d);
-    };
-    noble.on("discover", this.onDiscover);
-    await noble.startScanningAsync([], true);
-    this.scanning = true;
+    });
   }
-  /** 停止扫描并返回已发现的设备列表 */
+  /** 停止手动扫描并返回扫描列表。连接时的定向搜索独立管理。 */
   async stopScan() {
-    if (this.scanning) {
-      const noble = await getNoble();
-      if (noble) {
-        if (this.onDiscover) noble.removeListener("discover", this.onDiscover);
-        try {
-          await noble.stopScanningAsync();
-        } catch {
-        }
+    await this.queueScan(async () => {
+      if (!this.scanning) return;
+      const noble = await this.loadNoble();
+      if (this.onDiscover) noble.removeListener("discover", this.onDiscover);
+      try {
+        await this.stopNativeScan(noble);
+      } finally {
+        this.scanning = false;
+        this.onDiscover = null;
+        this.emit("scanStopped", this.getDiscovered());
       }
-      this.scanning = false;
-      this.onDiscover = null;
-    }
+    });
     return this.getDiscovered();
+  }
+  queueScan(operation) {
+    const task = this.scanTransition.then(operation);
+    this.scanTransition = task.catch(() => {
+    });
+    return task;
+  }
+  async readyNoble() {
+    const noble = await this.loadNoble();
+    if (!noble) throw new Error(nobleReason || "BLE \u6A21\u5757\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728 Node.js \u73AF\u5883\u4E0B\u8FD0\u884C");
+    const isReady = (state2) => ["poweredOn", "unauthorized", "unsupported", "poweredOff"].includes(state2);
+    const state = isReady(noble.state) ? noble.state : await new Promise((resolve3) => {
+      const complete = (state2) => {
+        clearTimeout(timer);
+        noble.removeListener("stateChange", onState);
+        resolve3(state2);
+      };
+      const onState = (state2) => {
+        if (isReady(state2)) complete(state2);
+      };
+      const timer = setTimeout(() => complete(noble.state), 3e3);
+      noble.on("stateChange", onState);
+    });
+    if (state === "poweredOn") return noble;
+    if (state === "unauthorized") throw new Error("\u84DD\u7259\u672A\u6388\u6743\uFF0C\u8BF7\u5728\u7CFB\u7EDF\u8BBE\u7F6E\u7684\u84DD\u7259\u9690\u79C1\u6743\u9650\u4E2D\u5141\u8BB8 LinkBench \u6216\u7EC8\u7AEF\u8BBF\u95EE");
+    if (state === "poweredOff") throw new Error("\u84DD\u7259\u5DF2\u5173\u95ED\uFF0C\u8BF7\u5F00\u542F\u84DD\u7259\u540E\u91CD\u8BD5");
+    if (state === "unsupported") throw new Error("\u672C\u673A\u4E0D\u652F\u6301\u84DD\u7259\u6216\u65E0\u6CD5\u8BBF\u95EE\u84DD\u7259\u9002\u914D\u5668");
+    throw new Error(`\u84DD\u7259\u672A\u5C31\u7EEA (\u72B6\u6001: ${state})\uFF0C\u8BF7\u786E\u8BA4\u84DD\u7259\u5DF2\u5F00\u542F`);
+  }
+  rememberPeripheral(p) {
+    const device = {
+      id: p.id,
+      name: p.advertisement?.localName || p.name || "(\u672A\u547D\u540D\u8BBE\u5907)",
+      address: p.address,
+      rssi: p.rssi,
+      connectable: p.connectable !== false
+    };
+    this.discovered.set(device.id, device);
+    this.knownPeripherals.set(device.id, p);
+    return device;
+  }
+  async findPeripheral(noble, id, signal) {
+    let listener;
+    const found = new Promise((resolve3) => {
+      listener = (p) => {
+        if (normalizeUuid(p.id) === normalizeUuid(id) && p.connectable !== false) resolve3(p);
+      };
+      noble.on("discover", listener);
+    });
+    try {
+      const scan = Promise.resolve(noble.startScanningAsync([], true)).then(() => found);
+      const p = await waitForBle(scan, 5e3, "\u672A\u53D1\u73B0\u6240\u9009\u84DD\u7259\u8BBE\u5907\uFF0C\u8BF7\u786E\u8BA4\u8BBE\u5907\u5728\u7EBF\u4E14\u53EF\u8FDE\u63A5\u540E\u91CD\u8BD5", signal);
+      this.rememberPeripheral(p);
+      return p;
+    } finally {
+      noble.removeListener("discover", listener);
+      await this.stopNativeScan(noble);
+    }
+  }
+  async stopNativeScan(noble) {
+    try {
+      await waitForBle(noble.stopScanningAsync(), 1500, "\u505C\u6B62\u84DD\u7259\u641C\u7D22\u8D85\u65F6");
+    } catch {
+    }
   }
   getDiscovered() {
     return [...this.discovered.values()];
   }
-  /** 连接设备：连接 → 发现服务/特征 → 订阅 notify 特征 */
+  /** 连接设备：按已保存的 ID 找回外设，再发现并订阅收发特征。 */
   async connect(device, uuids) {
-    const noble = await getNoble();
-    if (!noble) throw new Error(nobleReason || "BLE \u6A21\u5757\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728 Node.js \u73AF\u5883\u4E0B\u8FD0\u884C");
-    if (this._isOpen) throw new Error("\u5DF2\u6709\u84DD\u7259\u8BBE\u5907\u5904\u4E8E\u8FDE\u63A5\u72B6\u6001\uFF0C\u8BF7\u5148\u65AD\u5F00");
-    this._lastError = null;
-    if (uuids?.service || uuids?.write || uuids?.notify) {
-      this._uuids = {
-        service: normalizeUuid(uuids.service || NUS_DEFAULTS.service),
-        write: normalizeUuid(uuids.write || NUS_DEFAULTS.write),
-        notify: normalizeUuid(uuids.notify || NUS_DEFAULTS.notify)
-      };
-    } else {
-      this._uuids = { ...NUS_DEFAULTS };
-    }
-    const p = this.knownPeripherals.get(device.id);
-    if (!p) throw new Error("\u8BBE\u5907\u4E0D\u5728\u7F13\u5B58\u4E2D\uFF0C\u8BF7\u91CD\u65B0\u641C\u7D22\u540E\u518D\u8FDE\u63A5");
-    if (this.scanning) await this.stopScan();
+    if (this.isConnecting || this._isOpen) throw new Error("\u5DF2\u6709\u84DD\u7259\u8FDE\u63A5\u6B63\u5728\u5EFA\u7ACB\u6216\u5DF2\u8FDE\u63A5");
+    if (typeof device?.id !== "string" || !device.id) throw new Error("\u8BF7\u9009\u62E9\u84DD\u7259\u8BBE\u5907");
+    const controller = new AbortController();
+    this.connectionAbort = controller;
+    const task = this.openPeripheral(device, uuids, controller.signal);
+    this.connectionTask = task;
     try {
-      await p.connectAsync();
+      await task;
+    } finally {
+      this.connectionAbort = null;
+      this.connectionTask = null;
+    }
+  }
+  async openPeripheral(device, uuids, signal) {
+    this._lastError = null;
+    const noble = await this.readyNoble();
+    await this.stopScan();
+    signal.throwIfAborted();
+    let p = this.knownPeripherals.get(device.id);
+    let connectedDirectly = false;
+    if (!p && process.platform === "darwin" && /^[a-f0-9]{32}$/.test(normalizeUuid(device.id))) {
+      const id = normalizeUuid(device.id);
+      try {
+        p = await waitForBle(noble.connectAsync(id), 2500, "\u84DD\u7259\u76F4\u8FDE\u8D85\u65F6", signal);
+        connectedDirectly = !!p;
+      } catch {
+        try {
+          noble.cancelConnect(id);
+        } catch {
+        }
+        signal.throwIfAborted();
+      }
+    }
+    if (!p) p = await this.findPeripheral(noble, device.id, signal);
+    const known = this.discovered.get(p.id);
+    if (known) {
+      device = { ...known, ...device, name: device.name || known.name };
+    }
+    try {
+      if (!connectedDirectly) {
+        try {
+          await waitForBle(p.connectAsync(), 7e3, "\u8FDE\u63A5\u84DD\u7259\u8BBE\u5907\u8D85\u65F6\uFF0C\u8BF7\u786E\u8BA4\u8BBE\u5907\u5728\u7EBF\u4E14\u53EF\u8FDE\u63A5", signal);
+        } catch (error) {
+          try {
+            p.cancelConnect();
+          } catch {
+          }
+          throw error;
+        }
+      }
       this.peripheral = p;
-      const { services, characteristics } = await p.discoverAllServicesAndCharacteristicsAsync();
+      this.knownPeripherals.set(device.id, p);
+      signal.throwIfAborted();
+      const { services, characteristics } = await waitForBle(
+        p.discoverAllServicesAndCharacteristicsAsync(),
+        4e3,
+        "\u8BFB\u53D6\u84DD\u7259\u670D\u52A1\u8D85\u65F6",
+        signal
+      );
       this._services = (services || []).map((s) => ({
         uuid: normalizeUuid(s.uuid),
         characteristics: (s.characteristics || []).map((c) => ({
@@ -1446,7 +1581,7 @@ var BleManager = class extends EventEmitter2 {
           this.emit("data", { direction: "RX", data: Array.from(data), timestamp: (/* @__PURE__ */ new Date()).toISOString() });
         };
         this.notifyChar.on("data", this.onNotify);
-        await this.notifyChar.subscribeAsync();
+        await waitForBle(this.notifyChar.subscribeAsync(), 2500, "\u8BA2\u9605\u84DD\u7259\u901A\u77E5\u8D85\u65F6", signal);
       } else {
         console.warn("[ble] \u8BBE\u5907\u6CA1\u6709\u901A\u77E5\u7279\u5F81\uFF1A\u53EA\u80FD\u53D1\u9001\uFF0C\u6536\u4E0D\u5230\u8BBE\u5907\u56DE\u4F20\u6570\u636E");
       }
@@ -1456,9 +1591,11 @@ var BleManager = class extends EventEmitter2 {
       this._currentDevice = device;
       this.emit("open", device);
     } catch (err) {
-      try {
-        if (p?.disconnectAsync) await p.disconnectAsync();
-      } catch {
+      if (this.peripheral) {
+        try {
+          await waitForBle(p.disconnectAsync(), 1200, "\u91CA\u653E\u84DD\u7259\u8FDE\u63A5\u8D85\u65F6");
+        } catch {
+        }
       }
       this.handleDisconnect();
       throw new Error(err.message || String(err));
@@ -1466,6 +1603,9 @@ var BleManager = class extends EventEmitter2 {
   }
   /** 断开连接 */
   async disconnect() {
+    this.connectionAbort?.abort(new Error("\u84DD\u7259\u8FDE\u63A5\u5DF2\u53D6\u6D88"));
+    await this.connectionTask?.catch(() => {
+    });
     if (this.peripheral) {
       try {
         await this.peripheral.disconnectAsync();
@@ -1649,7 +1789,7 @@ var TcpManager = class extends EventEmitter3 {
   }
   // ---- Client 模式 ----
   connectClient(cfg) {
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       const socket = net.createConnection({ host: cfg.host, port: cfg.port });
       socket.setNoDelay(true);
       let settled = false;
@@ -1683,7 +1823,7 @@ var TcpManager = class extends EventEmitter3 {
         socket.on("close", () => this.handleClientClose());
         this.emit("open", this._currentDevice);
         this.emitStatus();
-        resolve2();
+        resolve3();
       };
       const onConnectError = (err) => {
         if (settled) return;
@@ -1742,7 +1882,7 @@ var TcpManager = class extends EventEmitter3 {
   }
   // ---- Server 模式 ----
   startServer(cfg) {
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       const server = net.createServer((socket) => {
         this.clients.add(socket);
         socket.setNoDelay(true);
@@ -1792,7 +1932,7 @@ var TcpManager = class extends EventEmitter3 {
         };
         this.emit("open", this._currentDevice);
         this.emitStatus();
-        resolve2();
+        resolve3();
       });
     });
   }
@@ -1831,11 +1971,11 @@ var TcpManager = class extends EventEmitter3 {
       socket.destroy();
     }
     if (server) {
-      await new Promise((resolve2) => {
+      await new Promise((resolve3) => {
         try {
-          server.close(() => resolve2());
+          server.close(() => resolve3());
         } catch {
-          resolve2();
+          resolve3();
         }
       });
     }
@@ -1871,14 +2011,14 @@ var TcpManager = class extends EventEmitter3 {
       this._lastError = "TCP \u672A\u8FDE\u63A5";
       return false;
     }
-    return new Promise((resolve2) => {
+    return new Promise((resolve3) => {
       socket.write(buf, (err) => {
         if (err) {
           this._lastError = `TCP \u53D1\u9001\u5931\u8D25: ${err.message}`;
           this.emit("error", this._lastError);
-          resolve2(false);
+          resolve3(false);
         } else {
-          resolve2(true);
+          resolve3(true);
         }
       });
     });
@@ -1897,7 +2037,7 @@ var TcpManager = class extends EventEmitter3 {
 };
 
 // src/index.ts
-import { dirname as dirname2, basename as basename2, resolve } from "path";
+import { dirname as dirname2, basename as basename2, resolve as resolve2 } from "path";
 import { execFile } from "child_process";
 import http from "http";
 import { readFileSync as readFileSync4 } from "fs";
@@ -1918,15 +2058,15 @@ var activeFilePath = null;
 var GLOBAL_UI_KEYS = ["sessionPanelWidth", "presetPanelWidth", "sessionPanelVisible", "presetPanelVisible"];
 function openDirectoryInOS(dir) {
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
-  return new Promise((resolve2) => {
+  return new Promise((resolve3) => {
     execFile(cmd, [dir], { timeout: 3e3 }, (error) => {
       if (!error) {
-        resolve2({ ok: true });
+        resolve3({ ok: true });
         return;
       }
       const code = error.code;
       const ok = code === 0 || process.platform === "win32" && code === 1;
-      resolve2(ok ? { ok: true } : { ok: false, reason: error.message });
+      resolve3(ok ? { ok: true } : { ok: false, reason: error.message });
     });
   });
 }
@@ -2051,8 +2191,9 @@ function syncPresets(ctx, s) {
   }
 }
 async function connectBle(ctx, device, uuids) {
-  if (bleOwnerTabId && bleOwnerTabId !== ctx.tabId && bleManager.isOpen) {
-    const owner = tabs.get(bleOwnerTabId);
+  if (bleManager.isConnecting) throw new Error("\u84DD\u7259\u8BBE\u5907\u6B63\u5728\u8FDE\u63A5\uFF0C\u8BF7\u7A0D\u5019");
+  if (bleManager.isOpen) {
+    const owner = bleOwnerTabId ? tabs.get(bleOwnerTabId) : void 0;
     throw new Error(`\u84DD\u7259\u4E3A\u5168\u5C40\u72EC\u5360\u8D44\u6E90\uFF0C\u4F1A\u8BDD\u300C${owner?.name || "\u5176\u5B83\u4F1A\u8BDD"}\u300D\u6B63\u5728\u4F7F\u7528\uFF0C\u8BF7\u5148\u65AD\u5F00\u8BE5\u4F1A\u8BDD`);
   }
   bleOwnerTabId = ctx.tabId;
@@ -2223,7 +2364,6 @@ async function handleMessage(ws, msg) {
       }
       case "ble_scan_stop": {
         const devices = await bleManager.stopScan();
-        broadcast({ type: "ble_scan_stopped", devices });
         result = { success: true, devices };
         break;
       }
@@ -2738,6 +2878,7 @@ function broadcast(data) {
     }
   }
 }
+bleManager.on("scanStopped", (devices) => broadcast({ type: "ble_scan_stopped", devices }));
 bleManager.on("data", (evt) => {
   const c = bleOwner();
   if (c) pushEntry(c.tabId, evt);
@@ -2762,7 +2903,7 @@ bleManager.on("open", (device) => {
   }
 });
 var HTML_CONTENT = readFileSync4(new URL("./public/index.html", import.meta.url), "utf-8");
-var PORT = Number(process.env.SERIAL_TOOL_PORT || 8765);
+var PORT = Number(process.env.LINKBENCH_PORT || process.env.SERIAL_TOOL_PORT || 8765);
 var desktop = process.env.LINKBENCH_DESKTOP === "1";
 var desktopHost = "127.0.0.1";
 var wss = new WebSocketServer({ noServer: true, path: "/ws" });
@@ -2808,7 +2949,7 @@ if (desktop) {
     console.log("\u94FE\u8DEF\u8C03\u8BD5\u53F0 \xB7 LinkBench");
     console.log(`\u5730\u5740 ${address}`);
     console.log("\u6309 Ctrl+C \u9000\u51FA");
-    if (process.env.SERIAL_TOOL_NO_OPEN_BROWSER !== "1") {
+    if ((process.env.LINKBENCH_NO_OPEN_BROWSER ?? process.env.SERIAL_TOOL_NO_OPEN_BROWSER) !== "1") {
       const platform = process.platform;
       const openCmd = platform === "darwin" ? "open" : platform === "win32" ? "start" : "xdg-open";
       import("child_process").then(({ exec }) => exec(`${openCmd} ${address}`));
@@ -2819,7 +2960,7 @@ function startDesktopServer() {
   let active;
   let pending = false;
   const reply = (message) => console.log(`LINKBENCH ${JSON.stringify(message)}`);
-  const listening = (port) => reply({ port, directory: resolve(appConfig.configDir) });
+  const listening = (port) => reply({ port, directory: resolve2(appConfig.configDir) });
   function listen(port) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       reply({ error: "\u8BF7\u8F93\u5165 1\u201365535 \u4E4B\u95F4\u7684\u6574\u6570\u7AEF\u53E3" });

@@ -4,7 +4,7 @@
 
 ![node](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js) ![license](https://img.shields.io/badge/license-MIT-green)
 
-![screenshot](asserts/serialport-tool.jpg)
+![screenshot](asserts/linkbench.jpg)
 
 ## 🚀 快速开始
 
@@ -26,11 +26,11 @@ npm run build:macos
 - 设置「开机自动启动」，让应用在登录 macOS 后运行。此选项需要 macOS 13 或更新版本，系统要求批准时可从弹框打开登录项设置。
 - 设置「启动后自动打开浏览器」。下次启动时，应用会等网页服务就绪再打开页面。
 
-点击「打开工作目录」可在 Finder 查看会话和配置，默认目录为 `~/.serial_tool`。
+点击「打开工作目录」可在 Finder 查看会话和配置，默认目录为 `~/.linkbench`。升级时会迁移原 `~/.serial_tool` 下的配置、会话和预设。可用 `LINKBENCH_DATA_DIR` 指定其他目录，旧的 `SERIAL_TOOL_DATA_DIR` 仍可读取。
 
 两个启动选项默认开启。手动关闭后，应用会记住设置。右键点击菜单栏图标可退出。
 
-设置底部的「重新安装」管理当前服务端口上的 LinkBench 后端，默认端口为 `8765`。服务未运行时可安装和启动，服务已运行时会检查 GitHub Releases。找到新版本后，应用校验安装包并在原端口重启，启动失败时尝试恢复原服务。会话数据使用 `~/.serial_tool`。
+设置底部的「重新安装」管理当前服务端口上的 LinkBench 后端，默认端口为 `8765`。服务未运行时可安装和启动，服务已运行时会检查 GitHub Releases。找到新版本后，应用校验安装包并在原端口重启，启动失败时尝试恢复原服务。会话数据使用 `~/.linkbench`。
 
 后端版本记录在 `desktop/service-version.txt`。把版本号上调并推送到 `main` 后，GitHub Actions 会分别为 Intel 和 Apple Silicon 构建服务安装包，并发布同版本的服务 Release。
 
@@ -92,7 +92,7 @@ npm run dev
 | 浅色「仪表靛蓝」 | `#f6f7f9` 冷灰 + 纯白日志区 | `#3b5db5` | `#2a734e` | 对标 VS Code Light / Chrome DevTools，久看不疲劳 |
 | 深色「冷石墨」 | `#14171f` / `#1b1f29` 冷灰 | `#7ea6ff` | `#63d29b` | 对标 VS Code Dark Modern，实心按钮改为亮底深字 |
 
-左下角 `☀ / ☾ / ◐` 按钮依次切换浅色、深色、跟随系统，选择保存在 `localStorage['serial_tool_theme']`。首屏前由 `<head>` 内联脚本应用主题，不会闪白。
+左下角 `☀ / ☾ / ◐` 按钮依次切换浅色、深色、跟随系统，选择保存在 `localStorage['linkbench_theme']`。首屏前由 `<head>` 内联脚本应用主题，不会闪白。
 
 **开发约定**：所有颜色只定义在 `:root`（浅色）与 `html[data-theme="dark"]`（深色）两套 token 中，组件样式一律使用 `var(--xxx)`，禁止再写 `#hex` / `rgba()` 颜色字面量；阴影统一用 `rgba(var(--shadow-rgb), α)`。新增颜色 token 必须两套同时补齐，否则深色下会露出浅色斑块。`color-scheme` 让原生控件一起跟随。回归用例见 `tests/theme.spec.ts`。
 
@@ -221,14 +221,14 @@ npm run dev
 
 ## 💾 持久化策略
 
-### 配置 (`~/.serial_tool/config.json`)
+### 配置 (`~/.linkbench/config.json`)
 
 所有串口参数、BLE 设备与 UUID、TCP 连接参数、视图设置保存在 JSON 文件中，启动时自动恢复。
 
-### 会话 (`~/.serial_tool/sessions/`)
+### 会话 (`~/.linkbench/sessions/`)
 
 ```
-~/.serial_tool/sessions/
+~/.linkbench/sessions/
 ├── <session-name>.json   # 会话 A (含配置快照 + 预设 + 日志)
 ├── <folder>/              # 自定义目录
 │   └── <session>.json     # 目录中的会话
@@ -237,7 +237,7 @@ npm run dev
 
 每个会话 JSON 包含完整的配置快照、预设分组、日志条目。
 
-### 预设 (`~/.serial_tool/presets.json`)
+### 预设 (`~/.linkbench/presets.json`)
 
 全局预设文件。会话加载时会话级预设独立存储在会话 JSON 中。
 
@@ -263,7 +263,7 @@ LinkBench/
 ├── bin/
 │   └── cli.js                    # CLI 入口 (npm bin)
 ├── asserts/
-│   └── serialport-tool.jpg       # README 截图
+│   └── linkbench.jpg       # README 截图
 ├── src/
 │   ├── index.ts                   # 主入口 — HTTP + WebSocket 服务器 + 传输层路由
 │   ├── serial-port.ts             # 串口管理 (serialport 封装)
@@ -316,9 +316,9 @@ LinkBench/
 
 **e2e 污染真实数据 + 已选 BLE 设备「丢失」**
 
-- 现象：跑完测试后会话里选好的蓝牙名称不见了，`~/.serial_tool/sessions` 里多出 `HelloSerial*`、`TargetDir`、`ChildViaCtx` 等文件。
-- 根因三条：① 前端 `renderBleDevices()` 只渲染本轮扫描结果、从不读 `config.lastBleDevice`，进程重启后下拉为空——**数据一直在会话 JSON 里，只是没人读**；② 临时验证脚本把 id 字符串传给 `openTab(node)`，函数签名要节点对象，静默 return 后紧接的 `update_config` 落到当时活动的真实会话；③ Playwright 复用真实 8765 + 数据目录写死 `~/.serial_tool`。
-- 处理：新增 `ensureSavedBleOption()` 把保存的设备以「名称（上次使用）」回填下拉；`openTab` 改 async 返回 promise；`app-config` / `preset-store` / `session-store` 支持 `SERIAL_TOOL_DATA_DIR`；Playwright 改 8799 + `/tmp/serial_tool_playwright` + `reuseExistingServer: false`；后端 `update_config` 在 `!ctx.loaded` 时先 `loadSession` 再叠 patch。
+- 现象：跑完测试后会话里选好的蓝牙名称不见了，`~/.linkbench/sessions` 里多出 `HelloSerial*`、`TargetDir`、`ChildViaCtx` 等文件。
+- 根因三条：① 前端 `renderBleDevices()` 只渲染本轮扫描结果、从不读 `config.lastBleDevice`，进程重启后下拉为空——**数据一直在会话 JSON 里，只是没人读**；② 临时验证脚本把 id 字符串传给 `openTab(node)`，函数签名要节点对象，静默 return 后紧接的 `update_config` 落到当时活动的真实会话；③ Playwright 复用真实 8765 + 数据目录写死 `~/.linkbench`。
+- 处理：新增 `ensureSavedBleOption()` 把保存的设备以「名称（上次使用）」回填下拉；`openTab` 改 async 返回 promise；`app-config` / `preset-store` / `session-store` 支持 `LINKBENCH_DATA_DIR`；Playwright 改 8799 + `/tmp/linkbench_playwright` + `reuseExistingServer: false`；后端 `update_config` 在 `!ctx.loaded` 时先 `loadSession` 再叠 patch。
 - 补充：`delete_nodes` 是「进回收站」语义，脚本收尾必须自己清 `.trash`，否则会反复出现「清完又有脏数据」。硬件 e2e 收尾已加自清（只删「目录内全部是 `E2E_HW_*` 且含本次时间戳」的条目）。
 - 教训：**任何自动化脚本都要先确认自己写的是哪个数据目录**；用环境变量做目录隔离，比事后清理可靠。
 
@@ -354,7 +354,7 @@ LinkBench/
 
 **会话树重命名「输入新名称没效果」**
 
-- 根因两层：① 环境——宿主启动的后台服务进程对 `~/.serial_tool/sessions/` 已有文件做 `renameSync`/`unlinkSync` 被拒（先 `CODEBUDDY_BROKER_DENY`，去掉 `NODE_OPTIONS` 后是 `EPERM`），普通终端自启的服务不受限；② 代码——`renameNode()` catch 后只 `console.error` 就 `return tree`，RPC 仍返回成功并广播旧树，前端 `.catch(console.error)` 让失败完全静默。
+- 根因两层：① 环境——宿主启动的后台服务进程对 `~/.linkbench/sessions/` 已有文件做 `renameSync`/`unlinkSync` 被拒（先 `CODEBUDDY_BROKER_DENY`，去掉 `NODE_OPTIONS` 后是 `EPERM`），普通终端自启的服务不受限；② 代码——`renameNode()` catch 后只 `console.error` 就 `return tree`，RPC 仍返回成功并广播旧树，前端 `.catch(console.error)` 让失败完全静默。
 - 处理：失败改为抛错（空名/同名/目标已存在都报错），前端 `toast('重命名失败：…')`；新增模块级 `movePath()`——优先原子 `renameSync`，被拒时用「复制 + 删除」等价回退，并**先写临时探针验证 unlink 权限**，否则直接报错，避免复制成功却删不掉原文件而在树里留下重复节点；重命名、删除进回收站、撤销删除、拖放移动 4 处统一走 `movePath`。
 - 教训：**RPC 的错误必须传到前端**，`catch` 完只打日志等于把 bug 藏起来。
 
@@ -397,8 +397,8 @@ Your cache folder contains root-owned files
 说明本机 `~/.npm` 里有 root 权限文件。可以临时指定一个可写 cache 目录绕过:
 
 ```bash
-npm --cache /private/tmp/serial_tool_npm_cache pack --dry-run
-npm --cache /private/tmp/serial_tool_npm_cache publish --access public
+npm --cache /private/tmp/linkbench_npm_cache pack --dry-run
+npm --cache /private/tmp/linkbench_npm_cache publish --access public
 ```
 
 也可以按 npm 提示修复 `~/.npm` 的文件所有权。

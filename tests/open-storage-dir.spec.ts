@@ -20,10 +20,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('无法打开目录时提示常驻，且可一键复制路径', async ({ page }) => {
-  const fakePath = '/Users/demo/.serial_tool';
+  const fakePath = '/Users/demo/.linkbench';
   await mockOpenConfigDir(page, {
     path: fakePath,
-    sessionsPath: '/Users/demo/.serial_tool/sessions',
+    sessionsPath: '/Users/demo/.linkbench/sessions',
     opened: false,
     reason: '沙箱限制',
   });
@@ -48,8 +48,8 @@ test('无法打开目录时提示常驻，且可一键复制路径', async ({ pa
 
 test('系统成功打开目录时只显示短暂提示', async ({ page }) => {
   await mockOpenConfigDir(page, {
-    path: '/Users/demo/.serial_tool',
-    sessionsPath: '/Users/demo/.serial_tool/sessions',
+    path: '/Users/demo/.linkbench',
+    sessionsPath: '/Users/demo/.linkbench/sessions',
     opened: true,
   });
 

@@ -3,12 +3,12 @@ import { defineConfig } from '@playwright/test';
 /**
  * 测试隔离：
  * - 专用端口 8799，不与用户平时运行的 8765 抢服务；
- * - 数据目录指向临时目录，测试产生的会话 / 配置不会写进 ~/.serial_tool；
+ * - 数据目录指向临时目录，测试产生的会话 / 配置不会写进 ~/.linkbench；
  * - 不会复用已在跑的服务（复用会把测试数据灌进真实数据目录）。
- * 需要针对真实数据调试时，显式设置 SERIAL_TOOL_DATA_DIR 覆盖即可。
+ * 需要针对真实数据调试时，显式设置 LINKBENCH_DATA_DIR 覆盖即可。
  */
 const TEST_PORT = 8799;
-process.env.SERIAL_TOOL_DATA_DIR = process.env.SERIAL_TOOL_DATA_DIR || '/tmp/serial_tool_playwright';
+process.env.LINKBENCH_DATA_DIR = process.env.LINKBENCH_DATA_DIR || process.env.SERIAL_TOOL_DATA_DIR || '/tmp/linkbench_playwright';
 
 export default defineConfig({
   testDir: './tests',
@@ -31,9 +31,9 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 20000,
     env: {
-      SERIAL_TOOL_PORT: String(TEST_PORT),
-      SERIAL_TOOL_DATA_DIR: process.env.SERIAL_TOOL_DATA_DIR,
-      SERIAL_TOOL_NO_OPEN_BROWSER: '1',
+      LINKBENCH_PORT: String(TEST_PORT),
+      LINKBENCH_DATA_DIR: process.env.LINKBENCH_DATA_DIR,
+      LINKBENCH_NO_OPEN_BROWSER: '1',
     },
   },
 });

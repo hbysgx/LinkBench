@@ -214,8 +214,9 @@ function syncPresets(ctx: TabContext, s: PresetStore): void {
 
 /** BLE 是进程级独占：先设 owner 再连接，保证 open 事件能路由回正确 tab */
 async function connectBle(ctx: TabContext, device: BleDevice, uuids: Partial<BleUuids>): Promise<void> {
-  if (bleOwnerTabId && bleOwnerTabId !== ctx.tabId && bleManager.isOpen) {
-    const owner = tabs.get(bleOwnerTabId);
+  if (bleManager.isConnecting) throw new Error("蓝牙设备正在连接，请稍候");
+  if (bleManager.isOpen) {
+    const owner = bleOwnerTabId ? tabs.get(bleOwnerTabId) : undefined;
     throw new Error(`蓝牙为全局独占资源，会话「${owner?.name || "其它会话"}」正在使用，请先断开该会话`);
   }
   bleOwnerTabId = ctx.tabId;
@@ -407,7 +408,6 @@ async function handleMessage(ws: any, msg: WSMessage): Promise<void> {
 
       case "ble_scan_stop": {
         const devices = await bleManager.stopScan();
-        broadcast({ type: "ble_scan_stopped", devices });
         result = { success: true, devices };
         break;
       }
@@ -993,6 +993,7 @@ function broadcast(data: any): void {
 }
 
 // 蓝牙 BLE 是进程级单例：事件按 bleOwnerTabId 路由到持有连接的那个 tab
+bleManager.on("scanStopped", (devices: BleDevice[]) => broadcast({ type: "ble_scan_stopped", devices }));
 bleManager.on("data", (evt: RxEvent) => {
   const c = bleOwner();
   if (c) pushEntry(c.tabId, evt);
@@ -1025,7 +1026,7 @@ import { WebSocketServer } from "ws";
 import { createInterface } from "readline";
 
 const HTML_CONTENT = readFileSync(new URL("./public/index.html", import.meta.url), "utf-8");
-const PORT = Number(process.env.SERIAL_TOOL_PORT || 8765);
+const PORT = Number(process.env.LINKBENCH_PORT || process.env.SERIAL_TOOL_PORT || 8765);
 const desktop = process.env.LINKBENCH_DESKTOP === "1";
 const desktopHost = "127.0.0.1";
 const wss = new WebSocketServer({ noServer: true, path: "/ws" });
@@ -1080,7 +1081,7 @@ if (desktop) {
     console.log(`地址 ${address}`);
     console.log("按 Ctrl+C 退出");
 
-    if (process.env.SERIAL_TOOL_NO_OPEN_BROWSER !== "1") {
+    if ((process.env.LINKBENCH_NO_OPEN_BROWSER ?? process.env.SERIAL_TOOL_NO_OPEN_BROWSER) !== "1") {
       const platform = process.platform;
       const openCmd = platform === "darwin" ? "open" : platform === "win32" ? "start" : "xdg-open";
       import("child_process").then(({ exec }) => exec(`${openCmd} ${address}`));

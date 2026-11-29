@@ -1,7 +1,7 @@
 /**
  * 多会话 tabs 前端 UI 回归（真实浏览器 + 真实服务，每步截图）
  *
- * 前置：SERIAL_TOOL_NO_BLE=1 SERIAL_TOOL_PORT=8766 SERIAL_TOOL_NO_OPEN_BROWSER=1 \
+ * 前置：LINKBENCH_NO_BLE=1 LINKBENCH_PORT=8766 LINKBENCH_NO_OPEN_BROWSER=1 \
  *         node --import tsx src/index.ts
  * 运行：node scripts/verify-tabs-ui.mjs
  */

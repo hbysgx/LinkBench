@@ -55,9 +55,9 @@ async function startServer(port: number, dataDir: string): Promise<ChildProcess>
     cwd: process.cwd(),
     env: {
       ...process.env,
-      SERIAL_TOOL_PORT: String(port),
-      SERIAL_TOOL_DATA_DIR: dataDir,
-      SERIAL_TOOL_NO_OPEN_BROWSER: '1',
+      LINKBENCH_PORT: String(port),
+      LINKBENCH_DATA_DIR: dataDir,
+      LINKBENCH_NO_OPEN_BROWSER: '1',
       HTTP_PROXY: '', HTTPS_PROXY: '', http_proxy: '', https_proxy: '',
     },
     stdio: 'ignore',

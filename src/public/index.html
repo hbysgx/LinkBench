@@ -10,7 +10,11 @@
     (function () {
       var mode = 'auto';
       try {
-        var saved = localStorage.getItem('serial_tool_theme');
+        var saved = localStorage.getItem('linkbench_theme');
+        if (saved === null) {
+          saved = localStorage.getItem('serial_tool_theme');
+          if (saved !== null) localStorage.setItem('linkbench_theme', saved);
+        }
         if (saved === 'light' || saved === 'dark' || saved === 'auto') mode = saved;
       } catch (e) {}
       var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -1988,7 +1992,8 @@
         pending[id] = { resolve, reject };
         if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id, method, params: p }));
         else reject(new Error('WebSocket not connected'));
-        setTimeout(() => { if (pending[id]) { delete pending[id]; reject(new Error('Timeout')); } }, 10000);
+        const timeout = method === 'ble_connect' || method === 'open_tab' ? 35000 : 10000;
+        setTimeout(() => { if (pending[id]) { delete pending[id]; reject(new Error('Timeout')); } }, timeout);
       });
     }
 
@@ -2002,7 +2007,7 @@
       serialPortStatus: { available: false, reason: '' },
       transport: 'serial',
       bleStatus: { available: false, reason: '', state: '' },
-      bleDevices: [], bleScanning: false, bleScanTimer: null,
+      bleDevices: [], bleScanning: false, bleScanTimer: null, bleConnecting: false,
       tcpStatus: { mode: 'client', host: '', port: 0, listening: false, connected: false, clientCount: 0, reconnecting: false, reconnectAttempts: 0 },
       tabs: [], activeTabId: null,
     };
@@ -2458,7 +2463,7 @@
           break;
         }
         case 'ble_device': upsertBleDevice(msg.device); break;
-        case 'ble_scan_stopped': state.bleScanning = false; if (msg.devices) state.bleDevices = msg.devices; setBleScanUI(); renderBleDevices(); break;
+        case 'ble_scan_stopped': clearTimeout(state.bleScanTimer); state.bleScanTimer = null; state.bleScanning = false; if (msg.devices) state.bleDevices = msg.devices; setBleScanUI(); renderBleDevices(); break;
         case 'tcp_status': {
           const tab = routeTab(msg);
           if (!tab) break;
@@ -2552,7 +2557,11 @@
           const port = parseInt(document.getElementById('tcp-port').value, 10);
           btn.disabled = !host || !(port >= 1 && port <= 65535);
         } else {
-          btn.disabled = !devSel.value;
+          btn.disabled = !devSel.value || (state.transport === 'ble' && state.bleConnecting);
+          if (state.transport === 'ble' && state.bleConnecting) {
+            btn.textContent = '连接中…';
+            status.textContent = '连接中…';
+          }
         }
         if (state.serialError) {
           errBar.style.display = 'flex';
@@ -3715,7 +3724,7 @@
       } else if (state.transport === 'ble') {
         const sel = document.getElementById('ble-device-select');
         let device = state.bleDevices.find(d => d.id === sel.value);
-        // 上次使用的设备可能不在本次扫描结果里，仍允许尝试连接（后端会提示需重新搜索）
+        // 即使本次尚未扫描，也可以按上次保留的设备 ID 连接。
         if (!device && sel.value && state.config.lastBleDevice && state.config.lastBleDevice.id === sel.value) {
           device = { id: sel.value, name: state.config.lastBleDevice.name };
         }
@@ -3727,12 +3736,20 @@
           }
           return;
         }
+        if (state.bleConnecting) return;
+        const tabId = state.activeTabId;
+        state.bleConnecting = true;
+        updateConnectionUI();
         rpc('ble_connect', { device, uuids: getBleUuids() }).then(res => {
+          if (state.activeTabId !== tabId || state.transport !== 'ble') return;
           const d = res && res.discovery;
           if (d && d.write) {
             toast(`已连接 · 写入 ${d.write.uuid} / 通知 ${d.notify ? d.notify.uuid : '无'}`, 'success');
           }
-        }).catch(e => toast('连接失败: ' + e.message, 'error'));
+        }).catch(e => toast('连接失败: ' + e.message, 'error')).finally(() => {
+          state.bleConnecting = false;
+          updateConnectionUI();
+        });
       } else if (state.transport === 'tcp') {
         const cfg = getTcpConfig();
         if (!cfg.host || !(cfg.port >= 1 && cfg.port <= 65535)) {
@@ -3957,7 +3974,7 @@
       setBleScanUI('scanning');
       try {
         await rpc('ble_scan_start');
-        state.bleScanTimer = setTimeout(() => stopBleScan(true), 10000);
+        if (state.bleScanning) state.bleScanTimer = setTimeout(() => stopBleScan(true), 10000);
       } catch (e) {
         state.bleScanning = false;
         setBleScanUI('error', e.message);
@@ -4307,7 +4324,7 @@
     // ============================================================
     // 主题：浅色 / 深色 / 跟随系统（localStorage 持久化，无刷新切换）
     // ============================================================
-    const THEME_KEY = 'serial_tool_theme';
+    const THEME_KEY = 'linkbench_theme';
     const THEME_ORDER = ['light', 'dark', 'auto'];
     const THEME_LABEL = { light: '浅色', dark: '深色', auto: '跟随系统' };
     const THEME_ICON = { light: '☀', dark: '☾', auto: '◐' };
