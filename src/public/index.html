@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Serialport Tool - 串口调试助手</title>
+  <title>链路调试台 · LinkBench</title>
   <script>
     /* 首屏前应用主题，避免深色模式下闪白 */
     (function () {
@@ -3662,7 +3662,7 @@
         const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a'); a.href = url;
-        a.download = `serialport-tool-log-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`;
+        a.download = `linkbench-log-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         toast('日志已导出 (JSON)', 'success');

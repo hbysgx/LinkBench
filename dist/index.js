@@ -1902,6 +1902,7 @@ import { execFile } from "child_process";
 import http from "http";
 import { readFileSync as readFileSync4 } from "fs";
 import { WebSocketServer } from "ws";
+import { createInterface } from "readline";
 var appConfig = new AppConfig();
 var presetStore = new PresetStore();
 var sessionStore = new SessionStore();
@@ -2760,20 +2761,32 @@ bleManager.on("open", (device) => {
     broadcast({ type: "serial_opened", tabId: c.tabId, device });
   }
 });
-var HTML_PATH = new URL("./public/index.html", import.meta.url).pathname;
-var HTML_CONTENT = readFileSync4(HTML_PATH, "utf-8");
+var HTML_CONTENT = readFileSync4(new URL("./public/index.html", import.meta.url), "utf-8");
 var PORT = Number(process.env.SERIAL_TOOL_PORT || 8765);
-var ADDR = `http://localhost:${PORT}`;
-var httpServer = http.createServer((req, res) => {
-  if (req.method === "GET" && req.url !== "/ws") {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(HTML_CONTENT);
-  } else {
-    res.writeHead(404);
-    res.end("Not Found");
-  }
-});
-var wss = new WebSocketServer({ server: httpServer, path: "/ws" });
+var desktop = process.env.LINKBENCH_DESKTOP === "1";
+var desktopHost = "127.0.0.1";
+var wss = new WebSocketServer({ noServer: true, path: "/ws" });
+function createHttpServer(port) {
+  const authority = `${desktopHost}:${port}`;
+  const server = http.createServer((req, res) => {
+    if (desktop && req.headers.host !== authority) {
+      res.writeHead(403).end();
+    } else if (req.method === "GET" && req.url !== "/ws") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(HTML_CONTENT);
+    } else {
+      res.writeHead(404).end("Not Found");
+    }
+  });
+  server.on("upgrade", (req, socket, head) => {
+    if (desktop && (req.headers.host !== authority || req.headers.origin !== `http://${authority}`)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+  });
+  return server;
+}
 wss.on("connection", (ws) => {
   clients.add(ws);
   ws.send(JSON.stringify({ type: "initial_state", ...getFullState() }));
@@ -2787,20 +2800,57 @@ wss.on("connection", (ws) => {
   });
   ws.on("close", () => clients.delete(ws));
 });
-httpServer.listen(PORT, () => {
-  console.log("");
-  console.log("\u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557");
-  console.log("\u2551   \u{1F50C} Serialport Tool - \u4E32\u53E3\u8C03\u8BD5\u52A9\u624B      \u2551");
-  console.log("\u2551\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2551");
-  console.log(`\u2551   \u5730\u5740: ${ADDR}              \u2551`);
-  console.log("\u2551   \u6309 Ctrl+C \u9000\u51FA                     \u2551");
-  console.log("\u255A\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255D");
-  console.log("");
-  if (process.env.SERIAL_TOOL_NO_OPEN_BROWSER !== "1") {
-    import("child_process").then((cp) => {
+if (desktop) {
+  startDesktopServer();
+} else {
+  const address = `http://localhost:${PORT}`;
+  createHttpServer(PORT).listen(PORT, () => {
+    console.log("\u94FE\u8DEF\u8C03\u8BD5\u53F0 \xB7 LinkBench");
+    console.log(`\u5730\u5740 ${address}`);
+    console.log("\u6309 Ctrl+C \u9000\u51FA");
+    if (process.env.SERIAL_TOOL_NO_OPEN_BROWSER !== "1") {
       const platform = process.platform;
       const openCmd = platform === "darwin" ? "open" : platform === "win32" ? "start" : "xdg-open";
-      cp.exec(`${openCmd} ${ADDR}`);
+      import("child_process").then(({ exec }) => exec(`${openCmd} ${address}`));
+    }
+  });
+}
+function startDesktopServer() {
+  let active;
+  let pending = false;
+  const reply = (message) => console.log(`LINKBENCH ${JSON.stringify(message)}`);
+  function listen(port) {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      reply({ error: "\u8BF7\u8F93\u5165 1\u201365535 \u4E4B\u95F4\u7684\u6574\u6570\u7AEF\u53E3" });
+      return;
+    }
+    if (active?.port === port) {
+      reply({ port });
+      return;
+    }
+    if (pending) {
+      reply({ error: "\u6B63\u5728\u66F4\u6362\u7AEF\u53E3\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5" });
+      return;
+    }
+    pending = true;
+    const next = createHttpServer(port);
+    next.once("error", (error) => {
+      pending = false;
+      const reason = error.code === "EADDRINUSE" ? "\u5DF2\u88AB\u5360\u7528" : "\u65E0\u6CD5\u76D1\u542C";
+      reply({ error: `\u7AEF\u53E3 ${port} ${reason}` });
+    });
+    next.listen(port, desktopHost, () => {
+      if (active) {
+        active.server.close();
+        active.server.closeIdleConnections();
+      }
+      active = { port, server: next };
+      pending = false;
+      reply({ port });
     });
   }
-});
+  const input = createInterface({ input: process.stdin });
+  input.on("line", (line) => listen(/^\d+$/.test(line) ? Number(line) : NaN));
+  input.on("close", () => process.exit());
+  listen(PORT);
+}

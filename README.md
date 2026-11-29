@@ -1,6 +1,6 @@
-# Serialport Tool
+# 链路调试台 · LinkBench
 
-> 串口 / 蓝牙 BLE / TCP 三合一调试助手 Web 版 - 基于 Node.js，浏览器端统一收发与日志
+> 在浏览器中调试串口、蓝牙 BLE 和 TCP，统一管理会话、收发数据与日志。
 
 ![node](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js) ![license](https://img.shields.io/badge/license-MIT-green) ![npm](https://img.shields.io/npm/v/serialport-tool)
 
@@ -8,7 +8,20 @@
 
 ## 🚀 快速开始
 
-### 方式 1：作为 npm 全局命令
+### macOS 菜单栏应用
+
+在目标 Mac 上安装 Node.js 和 Xcode Command Line Tools，再从仓库根目录运行：
+
+```bash
+npm ci
+npm run build:macos
+```
+
+解压 `artifacts/LinkBench-macOS-*.zip`，把 `LinkBench.app` 放进「应用程序」并打开。安装包包含 Node.js 运行时，构建产物匹配构建时的 Node.js 架构（Intel 或 Apple Silicon）。
+
+应用启动后只在菜单栏显示链条图标。点击图标可以设置网页端口（默认 `8765`，点击「保存」或按 Enter 生效），也可以点击「在浏览器中打开」。服务仅监听本机的 `127.0.0.1`，更换端口后可用按钮打开新地址。右键点击图标可退出。
+
+### 作为 npm 全局命令
 
 ```bash
 # 全局安装
@@ -18,9 +31,9 @@ npm install -g serialport-tool
 serialport-tool
 ```
 
-打开浏览器访问 `http://localhost:8765`，即可使用。
+打开浏览器访问 `http://localhost:8765`，即可使用。从当前源码运行 `npm run build && npm link` 后，也可使用 `linkbench` 命令。
 
-### 方式 2：从源码启动
+### 从源码启动
 
 ```bash
 # 克隆并安装依赖
@@ -38,12 +51,9 @@ npm run dev
 启动后终端显示：
 
 ```
-╔══════════════════════════════════════╗
-║   🔌 Serial Tool - 串口调试助手      ║
-║──────────────────────────────────────║
-║   地址: http://localhost:8765        ║
-║   按 Ctrl+C 退出                     ║
-╚══════════════════════════════════════╝
+链路调试台 · LinkBench
+地址 http://localhost:8765
+按 Ctrl+C 退出
 ```
 
 ## ✨ 核心特性
@@ -147,7 +157,7 @@ npm run dev
 
 ## 🎯 核心使用流程
 
-1. 启动 `serialport-tool` → 浏览器自动打开
+1. 启动 `linkbench` → 浏览器自动打开
 2. 左侧点 `＋` 新建会话（如"我的ESP32"）
 3. 顶栏选择传输层：
    - **串口**：选择设备 + 波特率 115200
@@ -178,7 +188,7 @@ npm run dev
 
 ## 📤 日志导出格式
 
-点击接收区右上角 💾 导出当前日志（最多 5000 条）。文件名 `serialport-tool-log-<时间>.json`，内容是一个按时间顺序排列的 JSON 数组：
+点击接收区右上角 💾 导出当前日志（最多 5000 条）。文件名 `linkbench-log-<时间>.json`，内容是一个按时间顺序排列的 JSON 数组：
 
 ```json
 [

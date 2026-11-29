@@ -72,7 +72,7 @@ test('导出为 .json，每条记录仅含 time/text/hex/type 四个字段', asy
   }, entries);
 
   const { filename, records } = await downloadRecords(page);
-  expect(filename).toMatch(/^serialport-tool-log-.*\.json$/);
+  expect(filename).toMatch(/^linkbench-log-.*\.json$/);
   expect(Array.isArray(records)).toBe(true);
   expect(records).toHaveLength(3);
 

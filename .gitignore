@@ -6,3 +6,4 @@ test-results/
 .claude/settings.local.json
 playwright-report/
 .workbuddy/
+/artifacts/

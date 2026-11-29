@@ -1,10 +1,11 @@
 {
   "name": "serialport-tool",
   "version": "1.1.0",
-  "description": "串口调试助手 Web 版 - 基于 Node.js + serialport，浏览器端操作串口",
+  "description": "链路调试台（LinkBench）- 串口、蓝牙 BLE 与 TCP 调试工具",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
+    "linkbench": "bin/cli.js",
     "serialport-tool": "bin/cli.js"
   },
   "files": [
@@ -16,6 +17,7 @@
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --target node18 --out-dir dist --clean --no-config && mkdir -p dist/public && cp src/public/index.html dist/public/index.html",
+    "build:macos": "bash desktop/build-macos.sh",
     "prebuild": "npm run check:ui",
     "check:ui": "node scripts/check-no-native-dialogs.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",

@@ -1,5 +1,5 @@
 /**
- * Serialport Tool — 完整 UI 自动化测试
+ * LinkBench — 完整 UI 自动化测试
  * 运行: npm test
  *
  * 覆盖范围:
@@ -55,7 +55,7 @@ test.describe('页面加载', () => {
   test('服务器返回 HTML', async ({ page }) => {
     const res = await page.goto('/');
     expect(res?.status()).toBe(200);
-    await expect(page).toHaveTitle(/Serialport Tool/);
+    await expect(page).toHaveTitle(/LinkBench/);
   });
 
   test('所有核心 DOM 元素存在', async ({ page }) => {

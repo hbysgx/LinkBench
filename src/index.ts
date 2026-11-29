@@ -1,5 +1,5 @@
 /**
- * Serialport Tool - 串口调试助手 Web 版
+ * LinkBench - 链路调试台
  * 主入口: HTTP 服务器 + WebSocket 实时通信
  *
  * 多会话 tabs：每个 tabId 持有独立连接上下文（config / presets / logs / serial / tcp）。
@@ -1022,26 +1022,38 @@ bleManager.on("open", (device: any) => {
 import http from "http";
 import { readFileSync } from "fs";
 import { WebSocketServer } from "ws";
+import { createInterface } from "readline";
 
-const HTML_PATH = new URL("./public/index.html", import.meta.url).pathname;
-const HTML_CONTENT = readFileSync(HTML_PATH, "utf-8");
-
+const HTML_CONTENT = readFileSync(new URL("./public/index.html", import.meta.url), "utf-8");
 const PORT = Number(process.env.SERIAL_TOOL_PORT || 8765);
-const ADDR = `http://localhost:${PORT}`;
+const desktop = process.env.LINKBENCH_DESKTOP === "1";
+const desktopHost = "127.0.0.1";
+const wss = new WebSocketServer({ noServer: true, path: "/ws" });
 
-// HTTP server
-const httpServer = http.createServer((req, res) => {
-  if (req.method === "GET" && req.url !== "/ws") {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(HTML_CONTENT);
-  } else {
-    res.writeHead(404);
-    res.end("Not Found");
-  }
-});
+function createHttpServer(port: number): http.Server {
+  const authority = `${desktopHost}:${port}`;
+  const server = http.createServer((req, res) => {
+    if (desktop && req.headers.host !== authority) {
+      res.writeHead(403).end();
+    } else if (req.method === "GET" && req.url !== "/ws") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(HTML_CONTENT);
+    } else {
+      res.writeHead(404).end("Not Found");
+    }
+  });
 
-// WebSocket server (附着在 HTTP server 上)
-const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
+  server.on("upgrade", (req, socket, head) => {
+    if (desktop && (req.headers.host !== authority || req.headers.origin !== `http://${authority}`)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+  });
+
+  return server;
+}
+
 wss.on("connection", (ws) => {
   clients.add(ws);
   // 发送完整初始状态（全局模板；各 tab 数据由前端 open_tab 拉取）
@@ -1059,22 +1071,64 @@ wss.on("connection", (ws) => {
   ws.on("close", () => clients.delete(ws));
 });
 
-httpServer.listen(PORT, () => {
-  console.log("");
-  console.log("╔══════════════════════════════════════╗");
-  console.log("║   🔌 Serialport Tool - 串口调试助手      ║");
-  console.log("║──────────────────────────────────────║");
-  console.log(`║   地址: ${ADDR}              ║`);
-  console.log("║   按 Ctrl+C 退出                     ║");
-  console.log("╚══════════════════════════════════════╝");
-  console.log("");
+if (desktop) {
+  startDesktopServer();
+} else {
+  const address = `http://localhost:${PORT}`;
+  createHttpServer(PORT).listen(PORT, () => {
+    console.log("链路调试台 · LinkBench");
+    console.log(`地址 ${address}`);
+    console.log("按 Ctrl+C 退出");
 
-  // 自动打开浏览器（自动化 / 测试环境可禁用）
-  if (process.env.SERIAL_TOOL_NO_OPEN_BROWSER !== "1") {
-    import("child_process").then(cp => {
+    if (process.env.SERIAL_TOOL_NO_OPEN_BROWSER !== "1") {
       const platform = process.platform;
       const openCmd = platform === "darwin" ? "open" : platform === "win32" ? "start" : "xdg-open";
-      cp.exec(`${openCmd} ${ADDR}`);
+      import("child_process").then(({ exec }) => exec(`${openCmd} ${address}`));
+    }
+  });
+}
+
+/** 菜单栏应用通过子进程的标准输入更换监听端口，共用原有会话和 WebSocket。 */
+function startDesktopServer(): void {
+  let active: { port: number; server: http.Server } | undefined;
+  let pending = false;
+  const reply = (message: { port?: number; error?: string }) =>
+    console.log(`LINKBENCH ${JSON.stringify(message)}`);
+
+  function listen(port: number): void {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      reply({ error: "请输入 1–65535 之间的整数端口" });
+      return;
+    }
+    if (active?.port === port) {
+      reply({ port });
+      return;
+    }
+    if (pending) {
+      reply({ error: "正在更换端口，请稍后重试" });
+      return;
+    }
+
+    pending = true;
+    const next = createHttpServer(port);
+    next.once("error", (error: NodeJS.ErrnoException) => {
+      pending = false;
+      const reason = error.code === "EADDRINUSE" ? "已被占用" : "无法监听";
+      reply({ error: `端口 ${port} ${reason}` });
+    });
+    next.listen(port, desktopHost, () => {
+      if (active) {
+        active.server.close();
+        active.server.closeIdleConnections();
+      }
+      active = { port, server: next };
+      pending = false;
+      reply({ port });
     });
   }
-});
+
+  const input = createInterface({ input: process.stdin });
+  input.on("line", (line) => listen(/^\d+$/.test(line) ? Number(line) : NaN));
+  input.on("close", () => process.exit());
+  listen(PORT);
+}
