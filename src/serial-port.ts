@@ -107,17 +107,13 @@ export class SerialPortManager extends EventEmitter {
   static async listDevices(): Promise<SerialDevice[]> {
     const sp = await getSerialPort();
     if (!sp) return [];  // 不可用时返回空数组，UI 会显示提示
-    try {
-      const ports = await sp.SerialPort.list();
-      return ports.map((p: any) => ({
-        path: p.path,
-        manufacturer: p.manufacturer,
-        serialNumber: p.serialNumber,
-        pnpId: p.pnpId,
-      }));
-    } catch {
-      return [];
-    }
+    const ports = await sp.SerialPort.list();
+    return ports.map((p: any) => ({
+      path: p.path,
+      manufacturer: p.manufacturer,
+      serialNumber: p.serialNumber,
+      pnpId: p.pnpId,
+    }));
   }
 
   /** 返回串口不可用的原因 */

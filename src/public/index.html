@@ -2500,6 +2500,7 @@
 
     function applyConfig() {
       const c = state.config;
+      syncSerialDeviceSelection();
       if (c.baudRate) document.getElementById('baudrate-select').value = c.baudRate;
       if (c.dataBits !== undefined) document.getElementById('databits-select').value = c.dataBits;
       if (c.stopBits !== undefined) document.getElementById('stopbits-select').value = c.stopBits;
@@ -3681,39 +3682,68 @@
     // ============================================================
     // Connection
     // ============================================================
+    let serialDeviceRefreshing = false;
+    let serialDeviceListLoaded = false;
+
+    function syncSerialDeviceSelection() {
+      const select = document.getElementById('device-select');
+      const saved = state.config.lastDevicePath;
+      const value = saved && Array.from(select.options).some(option => option.value === saved) ? saved : '';
+      if (select.value === value) return false;
+      select.value = value;
+      return true;
+    }
+
+    function renderSerialDeviceOptions(select, paths, placeholder) {
+      const options = new Map(Array.from(select.options, option => [option.value, option]));
+      const entries = [['', placeholder], ...paths.map(path => [path, path.replace('/dev/', '')])];
+      let changed = false;
+      entries.forEach(([value, label], index) => {
+        const option = options.get(value) || new Option(label, value);
+        if (option.textContent !== label) {
+          option.textContent = label;
+          changed = true;
+        }
+        if (select.options[index] !== option) {
+          select.insertBefore(option, select.options[index] || null);
+          changed = true;
+        }
+        options.delete(value);
+      });
+      for (const obsolete of options.values()) {
+        obsolete.remove();
+        changed = true;
+      }
+      return changed;
+    }
+
     async function refreshDevices() {
-      const sel = document.getElementById('device-select');
-      sel.innerHTML = '<option value="">— 正在扫描串口 —</option>';
-      sel.title = '';
+      if (serialDeviceRefreshing) return;
+      serialDeviceRefreshing = true;
+      const select = document.getElementById('device-select');
       try {
         const res = await rpc('list_devices');
-        const devices = res.devices || [];
         state.serialPortStatus = res.serialPortStatus || state.serialPortStatus;
         state.bleStatus = res.bleStatus || state.bleStatus;
-
-        // 检查串口模块可用性
-        if (state.serialPortStatus && !state.serialPortStatus.available) {
-          sel.innerHTML = '<option value="">⚠ 串口模块不可用 (需 Node.js)</option>';
-          sel.title = state.serialPortStatus.reason || '';
-        } else if (devices.length === 0) {
-          sel.innerHTML = '<option value="">— 未找到设备 —</option>';
-        } else {
-          sel.innerHTML = '<option value="">— 选择设备 —</option>';
-          for (const d of devices) {
-            const opt = document.createElement('option');
-            opt.value = d.path;
-            opt.textContent = d.path.replace('/dev/', '');
-            sel.appendChild(opt);
-          }
-        }
-        if (state.config.lastDevicePath && devices.some(d => d.path === state.config.lastDevicePath)) {
-          sel.value = state.config.lastDevicePath;
-        }
-        updateConnectionUI();
+        const available = state.serialPortStatus.available;
+        const paths = available ? [...new Set((res.devices || []).map(device => device.path))].sort() : [];
+        const placeholder = !available ? '⚠ 串口模块不可用 (需 Node.js)' :
+          paths.length ? '— 选择设备 —' : '— 未找到设备 —';
+        const title = available ? '' : (state.serialPortStatus.reason || '');
+        if (select.title !== title) select.title = title;
+        const optionsChanged = renderSerialDeviceOptions(select, paths, placeholder);
+        const selectionChanged = syncSerialDeviceSelection();
+        serialDeviceListLoaded = true;
+        if (optionsChanged || selectionChanged) updateConnectionUI();
       } catch (e) {
         console.error('list_devices failed:', e);
-        sel.innerHTML = '<option value="">— 扫描暂未完成 —</option>';
-        sel.title = e.message || '';
+        if (!serialDeviceListLoaded) {
+          if (renderSerialDeviceOptions(select, [], '— 扫描暂未完成 —')) updateConnectionUI();
+          const title = e.message || '';
+          if (select.title !== title) select.title = title;
+        }
+      } finally {
+        serialDeviceRefreshing = false;
       }
     }
 
@@ -4206,7 +4236,8 @@
       if (item) activateTab(item.dataset.tabId);
     });
     document.getElementById('device-select').addEventListener('change', function () {
-      rpc('update_config', { lastDevicePath: this.value || null }).catch(console.error);
+      state.config.lastDevicePath = this.value || null;
+      rpc('update_config', { lastDevicePath: state.config.lastDevicePath }).catch(console.error);
       updateConnectionUI();
     });
     ['baudrate-select', 'databits-select', 'parity-select', 'stopbits-select', 'flowctrl-select'].forEach(id => {

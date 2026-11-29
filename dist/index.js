@@ -1080,17 +1080,13 @@ var SerialPortManager = class extends EventEmitter {
   static async listDevices() {
     const sp = await getSerialPort();
     if (!sp) return [];
-    try {
-      const ports = await sp.SerialPort.list();
-      return ports.map((p) => ({
-        path: p.path,
-        manufacturer: p.manufacturer,
-        serialNumber: p.serialNumber,
-        pnpId: p.pnpId
-      }));
-    } catch {
-      return [];
-    }
+    const ports = await sp.SerialPort.list();
+    return ports.map((p) => ({
+      path: p.path,
+      manufacturer: p.manufacturer,
+      serialNumber: p.serialNumber,
+      pnpId: p.pnpId
+    }));
   }
   /** 返回串口不可用的原因 */
   static unavailableReason() {

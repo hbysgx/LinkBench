@@ -7,6 +7,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let portField = NSTextField()
     private let saveButton = NSButton(title: "保存", target: nil, action: nil)
     private let openButton = NSButton(title: "打开应用", target: nil, action: nil)
+    private let restartButton = NSButton(title: "重启应用", target: nil, action: nil)
     private let loginItem = NSButton(checkboxWithTitle: "开机自动启动", target: nil, action: nil)
     private let loginApproval = NSButton(title: "在系统设置中允许", target: nil, action: nil)
     private let autoOpenBrowser = NSButton(checkboxWithTitle: "启动后自动打开浏览器", target: nil, action: nil)
@@ -37,6 +38,12 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private var serviceChange: ServiceChange?
     private var restoringService = false
     private var startupTimeout: DispatchWorkItem?
+    private var manualRestart: ManualRestart?
+
+    private enum ManualRestart {
+        case stopping(port: Int)
+        case starting
+    }
 
     private struct ServiceChange {
         let next: LinkBenchService.Installation
@@ -91,6 +98,9 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         openButton.target = self
         openButton.action = #selector(openBrowser)
         openButton.toolTip = "在浏览器中打开链路调试台"
+        restartButton.target = self
+        restartButton.action = #selector(restartApplication)
+        restartButton.toolTip = "重启后台服务并在浏览器中打开页面"
         loginItem.target = self
         loginItem.action = #selector(toggleLoginItem)
         loginApproval.target = self
@@ -129,7 +139,9 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         portRow.alignment = .firstBaseline
         portRow.spacing = 8
 
-        let actions = NSStackView(views: [openButton, githubButton])
+        let appActions = NSStackView(views: [openButton, restartButton])
+        appActions.spacing = 6
+        let actions = NSStackView(views: [appActions, githubButton])
         actions.distribution = .equalSpacing
         actions.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
 
@@ -306,6 +318,30 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         return (1...65535).contains(port) ? port : 8765
     }
 
+    @objc private func restartApplication() {
+        guard !pending, !serviceBusy else { return }
+        let port = activePort ?? savedPort
+        serviceBusy = true
+        setPending(true)
+        showServiceStatus("正在重启后台服务…")
+        if let process, process.isRunning {
+            manualRestart = .stopping(port: port)
+            process.terminate()
+        } else {
+            restartServer(port: port, using: runningService)
+        }
+    }
+
+    private func restartServer(port: Int, using service: LinkBenchService.Installation?) {
+        manualRestart = .starting
+        startServer(port: port, using: service)
+    }
+
+    private func finishRestart(error: String? = nil) {
+        manualRestart = nil
+        finishServiceChange(error ?? "后台服务已重启", isError: error != nil)
+    }
+
     @objc private func installOrUpdateService() {
         guard !pending, !serviceBusy else { return }
         serviceBusy = true
@@ -359,7 +395,9 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private func startServer(port: Int, using requestedService: LinkBenchService.Installation? = nil) {
         guard let service = requestedService ?? serviceStore.installed ?? serviceStore.bundled else {
             setPending(false)
-            showError("找不到本地服务，请点击「重新安装」")
+            let message = "找不到本地服务，请点击「重新安装」"
+            if case .starting? = manualRestart { finishRestart(error: message) }
+            else { showError(message) }
             return
         }
 
@@ -432,6 +470,15 @@ final class LinkBench: NSObject, NSApplicationDelegate {
 
         let stoppedService = runningService
         runningService = nil
+        if case let .stopping(port)? = manualRestart {
+            restartServer(port: port, using: stoppedService)
+            return
+        }
+        if case .starting? = manualRestart {
+            setPending(false)
+            finishRestart(error: "后台服务重启失败")
+            return
+        }
         if let change = serviceChange {
             if stoppedService?.id == change.next.id {
                 serviceChange = nil
@@ -495,7 +542,12 @@ final class LinkBench: NSObject, NSApplicationDelegate {
                     : "新服务启动失败，已恢复原服务"
                 finishServiceChange(message, isError: true)
             }
-            if reply.port != nil && openBrowserWhenReady {
+            var openAfterRestart = false
+            if case .starting? = manualRestart {
+                openAfterRestart = reply.port != nil
+                finishRestart(error: reply.error)
+            }
+            if reply.port != nil && (openBrowserWhenReady || openAfterRestart) {
                 openBrowserWhenReady = false
                 openBrowser()
             }
@@ -507,6 +559,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         portField.isEnabled = !value && !serviceBusy
         saveButton.isEnabled = !value && !serviceBusy
         openButton.isEnabled = !value && activePort != nil
+        restartButton.isEnabled = !value && !serviceBusy
         serviceButton.isEnabled = !value && !serviceBusy
     }
 
