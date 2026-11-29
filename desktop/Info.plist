@@ -10,12 +10,14 @@
   <string>链路调试台</string>
   <key>CFBundleExecutable</key>
   <string>LinkBench</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon.icns</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.1.0</string>
+  <string>1.1.1</string>
   <key>CFBundleVersion</key>
-  <string>1.1.0</string>
+  <string>1.1.1</string>
   <key>LSUIElement</key>
   <true/>
   <key>NSBluetoothAlwaysUsageDescription</key>

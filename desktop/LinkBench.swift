@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 final class LinkBench: NSObject, NSApplicationDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -6,8 +7,17 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let portField = NSTextField()
     private let saveButton = NSButton(title: "保存", target: nil, action: nil)
     private let openButton = NSButton(title: "在浏览器中打开", target: nil, action: nil)
+    private let loginItem = NSButton(checkboxWithTitle: "开机自动启动", target: nil, action: nil)
+    private let loginApproval = NSButton(title: "在系统设置中允许", target: nil, action: nil)
+    private let autoOpenBrowser = NSButton(checkboxWithTitle: "启动后自动打开浏览器", target: nil, action: nil)
+    private let githubButton = NSButton(title: "GitHub", target: nil, action: nil)
+    private let githubURL = URL(string: "https://github.com/hbysgx/serialport-tool")!
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let portPreference = "WebServerPort"
+    private let browserPreference = "OpenBrowserOnLaunch"
+    private let popoverWidth: CGFloat = 264
+    private let popoverInset: CGFloat = 14
+    private var openBrowserWhenReady = false
     private var settings: NSStackView?
 
     private var process: Process?
@@ -19,11 +29,17 @@ final class LinkBench: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)
+        openBrowserWhenReady = UserDefaults.standard.bool(forKey: browserPreference)
         configureInterface()
+        refreshLoginItem()
         let savedPort = UserDefaults.standard.integer(forKey: portPreference)
         let port = (1...65535).contains(savedPort) ? savedPort : 8765
         portField.stringValue = String(port)
         startServer(port: port)
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        refreshLoginItem()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -54,19 +70,46 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         saveButton.action = #selector(savePort)
         openButton.target = self
         openButton.action = #selector(openBrowser)
+        loginItem.target = self
+        loginItem.action = #selector(toggleLoginItem)
+        loginApproval.target = self
+        loginApproval.action = #selector(openLoginSettings)
+        loginApproval.bezelStyle = .inline
+        loginApproval.isHidden = true
+        autoOpenBrowser.target = self
+        autoOpenBrowser.action = #selector(toggleAutoOpenBrowser)
+        autoOpenBrowser.state = openBrowserWhenReady ? .on : .off
+        githubButton.target = self
+        githubButton.action = #selector(openGitHub)
+        githubButton.toolTip = "在浏览器中打开 GitHub 仓库"
+        githubButton.setAccessibilityLabel("打开 GitHub 仓库")
+        if let iconURL = Bundle.main.url(forResource: "GitHub", withExtension: "svg"),
+           let icon = NSImage(contentsOf: iconURL) {
+            icon.isTemplate = true
+            githubButton.image = icon
+            githubButton.imagePosition = .imageOnly
+        }
+
+        let contentWidth = popoverWidth - 2 * popoverInset
         errorLabel.textColor = .systemRed
-        errorLabel.preferredMaxLayoutWidth = 212
+        errorLabel.preferredMaxLayoutWidth = contentWidth
         errorLabel.isHidden = true
 
         let portRow = NSStackView(views: [label, portField, saveButton])
         portRow.alignment = .firstBaseline
         portRow.spacing = 8
 
-        let settings = NSStackView(views: [portRow, openButton, errorLabel])
+        let actions = NSStackView(views: [openButton, githubButton])
+        actions.distribution = .equalSpacing
+        actions.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
+
+        let settings = NSStackView(views: [portRow, loginItem, loginApproval, autoOpenBrowser, actions, errorLabel])
         settings.orientation = .vertical
         settings.alignment = .leading
         settings.spacing = 10
-        settings.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
+        settings.edgeInsets = NSEdgeInsets(
+            top: popoverInset, left: popoverInset, bottom: popoverInset, right: popoverInset
+        )
         settings.translatesAutoresizingMaskIntoConstraints = false
 
         let controller = NSViewController()
@@ -77,8 +120,8 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             settings.bottomAnchor.constraint(equalTo: controller.view.bottomAnchor),
             settings.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor),
             settings.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor),
-            errorLabel.widthAnchor.constraint(equalToConstant: 212),
-            controller.view.widthAnchor.constraint(equalToConstant: 240),
+            errorLabel.widthAnchor.constraint(equalToConstant: contentWidth),
+            controller.view.widthAnchor.constraint(equalToConstant: popoverWidth),
         ])
         popover.behavior = .transient
         popover.contentViewController = controller
@@ -95,6 +138,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         } else if popover.isShown {
             popover.performClose(nil)
         } else {
+            refreshLoginItem()
             NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
@@ -127,6 +171,54 @@ final class LinkBench: NSObject, NSApplicationDelegate {
               let url = URL(string: "http://127.0.0.1:\(activePort)/") else { return }
         if !NSWorkspace.shared.open(url) {
             showError("无法打开默认浏览器")
+        }
+    }
+
+    @objc private func openGitHub() {
+        if !NSWorkspace.shared.open(githubURL) {
+            showError("无法打开 GitHub 仓库")
+        }
+    }
+
+    @objc private func toggleAutoOpenBrowser() {
+        let enabled = autoOpenBrowser.state == .on
+        UserDefaults.standard.set(enabled, forKey: browserPreference)
+        if !enabled {
+            openBrowserWhenReady = false
+        }
+    }
+
+    private func refreshLoginItem() {
+        guard #available(macOS 13.0, *) else {
+            loginItem.isEnabled = false
+            loginItem.toolTip = "需要 macOS 13 或更新版本"
+            return
+        }
+        let status = SMAppService.mainApp.status
+        loginItem.state = status == .enabled || status == .requiresApproval ? .on : .off
+        loginApproval.isHidden = status != .requiresApproval
+        resizePopover()
+    }
+
+    @objc private func toggleLoginItem() {
+        guard #available(macOS 13.0, *) else { return }
+        let service = SMAppService.mainApp
+        do {
+            if loginItem.state == .on {
+                try service.register()
+            } else {
+                try service.unregister()
+            }
+            showError(nil)
+        } catch {
+            showError(service.status == .requiresApproval ? nil : "无法更改开机启动设置")
+        }
+        refreshLoginItem()
+    }
+
+    @objc private func openLoginSettings() {
+        if #available(macOS 13.0, *) {
+            SMAppService.openSystemSettingsLoginItems()
         }
     }
 
@@ -207,6 +299,10 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             }
             setPending(false)
             showError(reply.error)
+            if reply.port != nil && openBrowserWhenReady {
+                openBrowserWhenReady = false
+                openBrowser()
+            }
         }
     }
 
@@ -225,7 +321,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
 
     private func resizePopover() {
         guard let settings else { return }
-        popover.contentSize = NSSize(width: 240, height: settings.fittingSize.height)
+        popover.contentSize = NSSize(width: popoverWidth, height: settings.fittingSize.height)
     }
 
     private struct ServerReply: Decodable {

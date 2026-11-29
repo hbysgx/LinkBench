@@ -13,7 +13,6 @@ swift_arch="$runtime_arch"
 if [[ "$runtime_arch" == x64 ]]; then
   swift_arch=x86_64
 fi
-version="$(node -p 'require("./package.json").version')"
 output="$PWD/artifacts"
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
@@ -21,10 +20,12 @@ trap 'rm -rf "$staging"' EXIT
 npm run build
 app="$staging/LinkBench.app"
 resources="$app/Contents/Resources"
-mkdir -p "$app/Contents/MacOS" "$resources" "$output"
+iconset="$staging/AppIcon.iconset"
+mkdir -p "$app/Contents/MacOS" "$resources" "$iconset" "$output"
 cp desktop/Info.plist "$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$app/Contents/Info.plist"
+swift desktop/render-icon.swift desktop/assets/AppIcon.svg "$iconset"
+iconutil -c icns -o "$resources/AppIcon.icns" "$iconset"
+cp desktop/assets/GitHub.svg desktop/assets/Octicons-LICENSE "$resources/"
 swiftc -O -target "$swift_arch-apple-macosx12.0" desktop/LinkBench.swift -o "$app/Contents/MacOS/LinkBench"
 
 runtime="node-$node_version-darwin-$runtime_arch"
