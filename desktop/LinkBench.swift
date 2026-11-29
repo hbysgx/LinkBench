@@ -6,7 +6,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private let portField = NSTextField()
     private let saveButton = NSButton(title: "保存", target: nil, action: nil)
-    private let openButton = NSButton(title: "在浏览器中打开", target: nil, action: nil)
+    private let openButton = NSButton(title: "打开应用", target: nil, action: nil)
     private let loginItem = NSButton(checkboxWithTitle: "开机自动启动", target: nil, action: nil)
     private let loginApproval = NSButton(title: "在系统设置中允许", target: nil, action: nil)
     private let autoOpenBrowser = NSButton(checkboxWithTitle: "启动后自动打开浏览器", target: nil, action: nil)
@@ -15,6 +15,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let portPreference = "WebServerPort"
     private let browserPreference = "OpenBrowserOnLaunch"
+    private let loginDefaultAppliedPreference = "LoginItemDefaultApplied"
     private let popoverWidth: CGFloat = 264
     private let popoverInset: CGFloat = 14
     private var openBrowserWhenReady = false
@@ -29,8 +30,10 @@ final class LinkBench: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)
+        UserDefaults.standard.register(defaults: [browserPreference: true])
         openBrowserWhenReady = UserDefaults.standard.bool(forKey: browserPreference)
         configureInterface()
+        applyDefaultLoginItem()
         refreshLoginItem()
         let savedPort = UserDefaults.standard.integer(forKey: portPreference)
         let port = (1...65535).contains(savedPort) ? savedPort : 8765
@@ -59,9 +62,9 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
 
-        let label = NSTextField(labelWithString: "网页端口")
-        label.setAccessibilityLabel("网页端口")
-        portField.setAccessibilityLabel("网页端口")
+        let label = NSTextField(labelWithString: "服务端口")
+        label.setAccessibilityLabel("服务端口")
+        portField.setAccessibilityLabel("服务端口")
         portField.alignment = .right
         portField.target = self
         portField.action = #selector(savePort)
@@ -70,6 +73,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         saveButton.action = #selector(savePort)
         openButton.target = self
         openButton.action = #selector(openBrowser)
+        openButton.toolTip = "在浏览器中打开链路调试台"
         loginItem.target = self
         loginItem.action = #selector(toggleLoginItem)
         loginApproval.target = self
@@ -103,7 +107,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         actions.distribution = .equalSpacing
         actions.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
 
-        let settings = NSStackView(views: [portRow, loginItem, loginApproval, autoOpenBrowser, actions, errorLabel])
+        let settings = NSStackView(views: [actions, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel])
         settings.orientation = .vertical
         settings.alignment = .leading
         settings.spacing = 10
@@ -185,6 +189,23 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(enabled, forKey: browserPreference)
         if !enabled {
             openBrowserWhenReady = false
+        }
+    }
+
+    private func applyDefaultLoginItem() {
+        guard #available(macOS 13.0, *) else { return }
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: loginDefaultAppliedPreference) else { return }
+
+        // Apply the default once so a later opt-out in LinkBench or System Settings is respected.
+        defaults.set(true, forKey: loginDefaultAppliedPreference)
+        let service = SMAppService.mainApp
+        let status = service.status
+        guard status != .enabled && status != .requiresApproval else { return }
+        do {
+            try service.register()
+        } catch {
+            NSLog("LinkBench: could not register the default login item: %@", error.localizedDescription)
         }
     }
 
