@@ -1074,7 +1074,7 @@ var SerialPortManager = class extends EventEmitter {
     if (!sp) throw new Error(serialportReason || "serialport \u6A21\u5757\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728 Node.js \u73AF\u5883\u4E0B\u8FD0\u884C");
     if (this._isOpen) throw new Error("\u4E32\u53E3\u5DF2\u6253\u5F00");
     this._lastError = null;
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve2, reject) => {
       const port = new sp.SerialPort({
         path: device.path,
         baudRate: config.baudRate,
@@ -1108,20 +1108,20 @@ var SerialPortManager = class extends EventEmitter {
           this.emit("close");
         });
         this.emit("open", device);
-        resolve();
+        resolve2();
       });
     });
   }
   /** 关闭串口 */
   async close() {
     if (!this._isOpen || !this.port) return;
-    return new Promise((resolve) => {
+    return new Promise((resolve2) => {
       this.port.close(() => {
         this._isOpen = false;
         this._currentDevice = null;
         this.port = null;
         this.emit("close");
-        resolve();
+        resolve2();
       });
     });
   }
@@ -1131,12 +1131,12 @@ var SerialPortManager = class extends EventEmitter {
       this._lastError = "\u4E32\u53E3\u672A\u6253\u5F00";
       return false;
     }
-    return new Promise((resolve) => {
+    return new Promise((resolve2) => {
       this.port.write(Buffer.from(data), (err) => {
         if (err) {
           this._lastError = `\u5199\u5165\u5931\u8D25: ${err.message}`;
-          resolve(false);
-        } else this.port.drain(() => resolve(true));
+          resolve2(false);
+        } else this.port.drain(() => resolve2(true));
       });
     });
   }
@@ -1338,17 +1338,17 @@ var BleManager = class extends EventEmitter2 {
     if (this.scanning) return;
     if (this._isOpen) throw new Error("\u84DD\u7259\u5DF2\u8FDE\u63A5\uFF0C\u65E0\u6CD5\u540C\u65F6\u641C\u7D22");
     if (noble.state !== "poweredOn") {
-      const state = await new Promise((resolve) => {
+      const state = await new Promise((resolve2) => {
         const onState = (s) => {
           if (s === "poweredOn" || s === "unauthorized" || s === "unsupported" || s === "poweredOff") {
             clearTimeout(timer);
             noble.removeListener("stateChange", onState);
-            resolve(s);
+            resolve2(s);
           }
         };
         const timer = setTimeout(() => {
           noble.removeListener("stateChange", onState);
-          resolve(noble.state);
+          resolve2(noble.state);
         }, 3e3);
         noble.on("stateChange", onState);
       });
@@ -1649,7 +1649,7 @@ var TcpManager = class extends EventEmitter3 {
   }
   // ---- Client 模式 ----
   connectClient(cfg) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve2, reject) => {
       const socket = net.createConnection({ host: cfg.host, port: cfg.port });
       socket.setNoDelay(true);
       let settled = false;
@@ -1683,7 +1683,7 @@ var TcpManager = class extends EventEmitter3 {
         socket.on("close", () => this.handleClientClose());
         this.emit("open", this._currentDevice);
         this.emitStatus();
-        resolve();
+        resolve2();
       };
       const onConnectError = (err) => {
         if (settled) return;
@@ -1742,7 +1742,7 @@ var TcpManager = class extends EventEmitter3 {
   }
   // ---- Server 模式 ----
   startServer(cfg) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve2, reject) => {
       const server = net.createServer((socket) => {
         this.clients.add(socket);
         socket.setNoDelay(true);
@@ -1792,7 +1792,7 @@ var TcpManager = class extends EventEmitter3 {
         };
         this.emit("open", this._currentDevice);
         this.emitStatus();
-        resolve();
+        resolve2();
       });
     });
   }
@@ -1831,11 +1831,11 @@ var TcpManager = class extends EventEmitter3 {
       socket.destroy();
     }
     if (server) {
-      await new Promise((resolve) => {
+      await new Promise((resolve2) => {
         try {
-          server.close(() => resolve());
+          server.close(() => resolve2());
         } catch {
-          resolve();
+          resolve2();
         }
       });
     }
@@ -1871,14 +1871,14 @@ var TcpManager = class extends EventEmitter3 {
       this._lastError = "TCP \u672A\u8FDE\u63A5";
       return false;
     }
-    return new Promise((resolve) => {
+    return new Promise((resolve2) => {
       socket.write(buf, (err) => {
         if (err) {
           this._lastError = `TCP \u53D1\u9001\u5931\u8D25: ${err.message}`;
           this.emit("error", this._lastError);
-          resolve(false);
+          resolve2(false);
         } else {
-          resolve(true);
+          resolve2(true);
         }
       });
     });
@@ -1897,7 +1897,7 @@ var TcpManager = class extends EventEmitter3 {
 };
 
 // src/index.ts
-import { dirname as dirname2, basename as basename2 } from "path";
+import { dirname as dirname2, basename as basename2, resolve } from "path";
 import { execFile } from "child_process";
 import http from "http";
 import { readFileSync as readFileSync4 } from "fs";
@@ -1918,15 +1918,15 @@ var activeFilePath = null;
 var GLOBAL_UI_KEYS = ["sessionPanelWidth", "presetPanelWidth", "sessionPanelVisible", "presetPanelVisible"];
 function openDirectoryInOS(dir) {
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
-  return new Promise((resolve) => {
+  return new Promise((resolve2) => {
     execFile(cmd, [dir], { timeout: 3e3 }, (error) => {
       if (!error) {
-        resolve({ ok: true });
+        resolve2({ ok: true });
         return;
       }
       const code = error.code;
       const ok = code === 0 || process.platform === "win32" && code === 1;
-      resolve(ok ? { ok: true } : { ok: false, reason: error.message });
+      resolve2(ok ? { ok: true } : { ok: false, reason: error.message });
     });
   });
 }
@@ -2767,9 +2767,9 @@ var desktop = process.env.LINKBENCH_DESKTOP === "1";
 var desktopHost = "127.0.0.1";
 var wss = new WebSocketServer({ noServer: true, path: "/ws" });
 function createHttpServer(port) {
-  const authority = `${desktopHost}:${port}`;
+  const authorities = /* @__PURE__ */ new Set([`${desktopHost}:${port}`, `localhost:${port}`]);
   const server = http.createServer((req, res) => {
-    if (desktop && req.headers.host !== authority) {
+    if (desktop && !authorities.has(req.headers.host ?? "")) {
       res.writeHead(403).end();
     } else if (req.method === "GET" && req.url !== "/ws") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -2779,7 +2779,7 @@ function createHttpServer(port) {
     }
   });
   server.on("upgrade", (req, socket, head) => {
-    if (desktop && (req.headers.host !== authority || req.headers.origin !== `http://${authority}`)) {
+    if (desktop && (!authorities.has(req.headers.host ?? "") || req.headers.origin !== `http://${req.headers.host}`)) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
@@ -2819,13 +2819,14 @@ function startDesktopServer() {
   let active;
   let pending = false;
   const reply = (message) => console.log(`LINKBENCH ${JSON.stringify(message)}`);
+  const listening = (port) => reply({ port, directory: resolve(appConfig.configDir) });
   function listen(port) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       reply({ error: "\u8BF7\u8F93\u5165 1\u201365535 \u4E4B\u95F4\u7684\u6574\u6570\u7AEF\u53E3" });
       return;
     }
     if (active?.port === port) {
-      reply({ port });
+      listening(port);
       return;
     }
     if (pending) {
@@ -2846,7 +2847,7 @@ function startDesktopServer() {
       }
       active = { port, server: next };
       pending = false;
-      reply({ port });
+      listening(port);
     });
   }
   const input = createInterface({ input: process.stdin });

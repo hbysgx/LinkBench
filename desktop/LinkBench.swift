@@ -12,6 +12,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let autoOpenBrowser = NSButton(checkboxWithTitle: "启动后自动打开浏览器", target: nil, action: nil)
     private let githubButton = NSButton(title: "GitHub", target: nil, action: nil)
     private let githubURL = URL(string: "https://github.com/hbysgx/LinkBench")!
+    private let workDirectoryButton = NSButton(title: "打开工作目录", target: nil, action: nil)
     private let serviceButton = NSButton(title: "重新安装", target: nil, action: nil)
     private let serviceStatusLabel = NSTextField(wrappingLabelWithString: "")
     private let serviceStore = LinkBenchService()
@@ -29,6 +30,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private var serverOutput: FileHandle?
     private var outputBuffer = Data()
     private var activePort: Int?
+    private var workDirectory: URL?
     private var pending = false
     private var serviceBusy = false
     private var runningService: LinkBenchService.Installation?
@@ -109,6 +111,9 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             githubButton.imagePosition = .imageOnly
         }
 
+        workDirectoryButton.target = self
+        workDirectoryButton.action = #selector(openWorkDirectory)
+        workDirectoryButton.toolTip = "在 Finder 中打开会话和配置目录"
         serviceButton.target = self
         serviceButton.action = #selector(installOrUpdateService)
         serviceButton.toolTip = "安装 LinkBench 服务或检查服务更新"
@@ -129,7 +134,8 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         actions.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
 
         let settings = NSStackView(views: [
-            actions, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel, serviceStatusLabel, serviceButton
+            actions, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel,
+            workDirectoryButton, serviceStatusLabel, serviceButton
         ])
         settings.orientation = .vertical
         settings.alignment = .leading
@@ -199,6 +205,27 @@ final class LinkBench: NSObject, NSApplicationDelegate {
               let url = URL(string: "http://127.0.0.1:\(activePort)/") else { return }
         if !NSWorkspace.shared.open(url) {
             showError("无法打开默认浏览器")
+        }
+    }
+
+    @objc private func openWorkDirectory() {
+        let files = FileManager.default
+        let directory: URL
+        if let workDirectory {
+            directory = workDirectory
+        } else if let configured = ProcessInfo.processInfo.environment["SERIAL_TOOL_DATA_DIR"], !configured.isEmpty {
+            directory = URL(fileURLWithPath: configured, isDirectory: true, relativeTo: runningService?.directory).standardizedFileURL
+        } else {
+            directory = files.homeDirectoryForCurrentUser.appendingPathComponent(".serial_tool", isDirectory: true)
+        }
+
+        do {
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            if !NSWorkspace.shared.open(directory) {
+                showError("无法在 Finder 中打开工作目录")
+            }
+        } catch {
+            showError("无法访问工作目录")
         }
     }
 
@@ -435,6 +462,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
             }
             if let port = reply.port {
                 activePort = port
+                workDirectory = reply.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 portField.stringValue = String(port)
                 UserDefaults.standard.set(port, forKey: portPreference)
                 if let change = serviceChange, runningService?.id == change.next.id {
@@ -481,6 +509,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
 
     private struct ServerReply: Decodable {
         let port: Int?
+        let directory: String?
         let error: String?
     }
 }

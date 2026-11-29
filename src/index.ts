@@ -13,7 +13,7 @@ import { SessionStore, type LogEntry, type TreeNode } from "./session-store";
 import { SerialPortManager, isSerialPortAvailable, compilePayload, type SerialConfig, type LineEnding } from "./serial-port";
 import { BleManager, getBleStatus, type BleDevice, type BleUuids } from "./ble-manager";
 import { TcpManager, normalizeTcpConfig } from "./tcp-manager";
-import { dirname, basename } from "path";
+import { dirname, basename, resolve } from "path";
 import { execFile } from "child_process";
 
 // ---- 初始化：全局共享资源 ----
@@ -1031,9 +1031,9 @@ const desktopHost = "127.0.0.1";
 const wss = new WebSocketServer({ noServer: true, path: "/ws" });
 
 function createHttpServer(port: number): http.Server {
-  const authority = `${desktopHost}:${port}`;
+  const authorities = new Set([`${desktopHost}:${port}`, `localhost:${port}`]);
   const server = http.createServer((req, res) => {
-    if (desktop && req.headers.host !== authority) {
+    if (desktop && !authorities.has(req.headers.host ?? "")) {
       res.writeHead(403).end();
     } else if (req.method === "GET" && req.url !== "/ws") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -1044,7 +1044,7 @@ function createHttpServer(port: number): http.Server {
   });
 
   server.on("upgrade", (req, socket, head) => {
-    if (desktop && (req.headers.host !== authority || req.headers.origin !== `http://${authority}`)) {
+    if (desktop && (!authorities.has(req.headers.host ?? "") || req.headers.origin !== `http://${req.headers.host}`)) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
@@ -1092,8 +1092,9 @@ if (desktop) {
 function startDesktopServer(): void {
   let active: { port: number; server: http.Server } | undefined;
   let pending = false;
-  const reply = (message: { port?: number; error?: string }) =>
+  const reply = (message: { port?: number; directory?: string; error?: string }) =>
     console.log(`LINKBENCH ${JSON.stringify(message)}`);
+  const listening = (port: number) => reply({ port, directory: resolve(appConfig.configDir) });
 
   function listen(port: number): void {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -1101,7 +1102,7 @@ function startDesktopServer(): void {
       return;
     }
     if (active?.port === port) {
-      reply({ port });
+      listening(port);
       return;
     }
     if (pending) {
@@ -1123,7 +1124,7 @@ function startDesktopServer(): void {
       }
       active = { port, server: next };
       pending = false;
-      reply({ port });
+      listening(port);
     });
   }
 
