@@ -6,7 +6,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private let portField = NSTextField()
     private let saveButton = NSButton(title: "保存", target: nil, action: nil)
-    private let openButton = NSButton(title: "打开应用", target: nil, action: nil)
+    private let openButton = NSButton(title: "打开界面", target: nil, action: nil)
     private let restartButton = NSButton(title: "重启服务", target: nil, action: nil)
     private let loginItem = NSButton(checkboxWithTitle: "开机自动启动", target: nil, action: nil)
     private let loginApproval = NSButton(title: "在系统设置中允许", target: nil, action: nil)
