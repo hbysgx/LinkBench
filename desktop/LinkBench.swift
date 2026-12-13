@@ -15,6 +15,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let githubURL = URL(string: "https://github.com/hbysgx/LinkBench")!
     private let workDirectoryButton = NSButton(title: "打开工作目录", target: nil, action: nil)
     private let serviceButton = NSButton(title: "重新安装", target: nil, action: nil)
+    private let quitButton = NSButton(title: "退出 LinkBench", target: nil, action: nil)
     private let serviceStatusLabel = NSTextField(wrappingLabelWithString: "")
     private let serviceStore = LinkBenchService()
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
@@ -127,6 +128,9 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         serviceButton.target = self
         serviceButton.action = #selector(installOrUpdateService)
         serviceButton.toolTip = "安装 LinkBench 服务或检查服务更新"
+        quitButton.target = NSApp
+        quitButton.action = #selector(NSApplication.terminate(_:))
+        quitButton.toolTip = "停止后台服务并退出 LinkBench"
 
         let contentWidth = popoverWidth - 2 * popoverInset
         serviceStatusLabel.preferredMaxLayoutWidth = contentWidth
@@ -145,9 +149,12 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         actions.distribution = .equalSpacing
         actions.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
 
+        let serviceActions = NSStackView(views: [serviceButton, quitButton])
+        serviceActions.spacing = 8
+
         let settings = NSStackView(views: [
             actions, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel,
-            workDirectoryButton, serviceStatusLabel, serviceButton
+            workDirectoryButton, serviceStatusLabel, serviceActions
         ])
         settings.orientation = .vertical
         settings.alignment = .leading
