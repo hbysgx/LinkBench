@@ -7,15 +7,15 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private let portField = NSTextField()
     private let saveButton = NSButton(title: "保存", target: nil, action: nil)
     private let openButton = NSButton(title: "打开应用", target: nil, action: nil)
-    private let restartButton = NSButton(title: "重启应用", target: nil, action: nil)
+    private let restartButton = NSButton(title: "重启服务", target: nil, action: nil)
     private let loginItem = NSButton(checkboxWithTitle: "开机自动启动", target: nil, action: nil)
     private let loginApproval = NSButton(title: "在系统设置中允许", target: nil, action: nil)
     private let autoOpenBrowser = NSButton(checkboxWithTitle: "启动后自动打开浏览器", target: nil, action: nil)
     private let githubButton = NSButton(title: "GitHub", target: nil, action: nil)
     private let githubURL = URL(string: "https://github.com/hbysgx/LinkBench")!
     private let workDirectoryButton = NSButton(title: "打开工作目录", target: nil, action: nil)
-    private let serviceButton = NSButton(title: "重新安装", target: nil, action: nil)
-    private let quitButton = NSButton(title: "退出 LinkBench", target: nil, action: nil)
+    private let serviceButton = NSButton(title: "更新服务", target: nil, action: nil)
+    private let quitButton = NSButton(title: "退出应用", target: nil, action: nil)
     private let serviceStatusLabel = NSTextField(wrappingLabelWithString: "")
     private let serviceStore = LinkBenchService()
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
@@ -130,7 +130,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         serviceButton.toolTip = "安装 LinkBench 服务或检查服务更新"
         quitButton.target = NSApp
         quitButton.action = #selector(NSApplication.terminate(_:))
-        quitButton.toolTip = "停止后台服务并退出 LinkBench"
+        quitButton.toolTip = "停止后台服务并退出应用"
 
         let contentWidth = popoverWidth - 2 * popoverInset
         serviceStatusLabel.preferredMaxLayoutWidth = contentWidth
@@ -143,9 +143,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         portRow.alignment = .firstBaseline
         portRow.spacing = 8
 
-        let appActions = NSStackView(views: [openButton, restartButton])
-        appActions.spacing = 6
-        let actions = NSStackView(views: [appActions, githubButton])
+        let actions = NSStackView(views: [openButton, githubButton])
         actions.distribution = .equalSpacing
         actions.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
 
@@ -153,7 +151,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
         serviceActions.spacing = 8
 
         let settings = NSStackView(views: [
-            actions, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel,
+            actions, restartButton, portRow, loginItem, loginApproval, autoOpenBrowser, errorLabel,
             workDirectoryButton, serviceStatusLabel, serviceActions
         ])
         settings.orientation = .vertical
@@ -185,7 +183,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     @objc private func showSettings(_ button: NSStatusBarButton) {
         if NSApp.currentEvent?.type == .rightMouseUp {
             let menu = NSMenu()
-            let quit = menu.addItem(withTitle: "退出链路调试台", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+            let quit = menu.addItem(withTitle: "退出应用", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
             quit.target = NSApp
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
         } else if popover.isShown {
@@ -402,7 +400,7 @@ final class LinkBench: NSObject, NSApplicationDelegate {
     private func startServer(port: Int, using requestedService: LinkBenchService.Installation? = nil) {
         guard let service = requestedService ?? serviceStore.installed ?? serviceStore.bundled else {
             setPending(false)
-            let message = "找不到本地服务，请点击「重新安装」"
+            let message = "找不到本地服务，请点击「更新服务」"
             if case .starting? = manualRestart { finishRestart(error: message) }
             else { showError(message) }
             return
